@@ -2,17 +2,17 @@ import { BOLT_SPEED } from '../shared/constants.js';
 import { forwardOf, setHeadingFromDirection } from './math.js';
 
 const RANGE = 270;
-const CONE = Math.cos(0.12);
-const STRENGTH = 0.85;
+const CONE = 0.17;
+const STRENGTH = 0.9;
 
 const forward = [0, 0, 0];
 const motion = [0, 0, 0];
 const best = [0, 0, 0];
 
-export function findTarget(shooter, crafts, lead = best) {
+export function findTarget(shooter, crafts, lead = best, cone = CONE) {
   forwardOf(shooter.q, forward);
   let chosen = null;
-  let closest = CONE;
+  let closest = Math.cos(cone);
   for (const craft of crafts) {
     if (craft.id === shooter.id || !craft.alive) continue;
     const gapX = craft.p[0] - shooter.p[0];
@@ -42,8 +42,8 @@ export function findTarget(shooter, crafts, lead = best) {
   return chosen;
 }
 
-export function aimShot(shooter, crafts, out, strength = STRENGTH) {
-  const target = findTarget(shooter, crafts);
+export function aimShot(shooter, crafts, out, strength = STRENGTH, cone = CONE) {
+  const target = findTarget(shooter, crafts, best, cone);
   forwardOf(shooter.q, forward);
   if (!target) {
     for (let i = 0; i < 4; i += 1) out[i] = shooter.q[i];

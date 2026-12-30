@@ -1,8 +1,8 @@
 import { CANYON, locate, pointOnPath } from '../shared/canyon.js';
 import { BOLT_SPEED } from '../shared/constants.js';
+import { MAX_PITCH } from './flight.js';
 import { clamp, distance, forwardOf, wrapAngle } from './math.js';
 
-const PITCH_SCALE = 0.85;
 const between = (low, high) => low + Math.random() * (high - low);
 
 export function createBot() {
@@ -10,7 +10,7 @@ export function createBot() {
   const goal = [0, 0, 0];
   const forward = [0, 0, 0];
   const motion = [0, 0, 0];
-  const skill = between(0.85, 1.25);
+  const skill = between(0.55, 0.85);
   let targetId = null;
   let retarget = 0;
   let breakOff = 0;
@@ -119,7 +119,7 @@ export function createBot() {
     const turn = wrapAngle(Math.atan2(-x, -z) - yaw);
     const climb = Math.atan2(y, flat);
     input.x = clamp(-turn * 2.4, -1, 1);
-    input.y = clamp(climb / PITCH_SCALE, -1, 1);
+    input.y = clamp(climb / MAX_PITCH, -1, 1);
 
     const aligned = attacking && range < 240 && Math.abs(turn) < 0.13 && Math.abs(climb - Math.asin(clamp(forward[1], -1, 1))) < 0.12;
     if (burst > 0) burst -= dt;

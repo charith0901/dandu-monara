@@ -4,7 +4,7 @@ import { getObstacles, isDodging } from './flight.js';
 import { forwardOf, setHeading } from './math.js';
 
 export const MAX_BOLTS = 128;
-const HIT_RADIUS = CRAFT_RADIUS + 1.1;
+const HIT_RADIUS = CRAFT_RADIUS + 1.6;
 const MUZZLE_OFFSET = 4;
 const direction = [0, 0, 0];
 

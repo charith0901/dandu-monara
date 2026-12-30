@@ -1,4 +1,5 @@
 import { createAudio } from '../audio/index.js';
+import { assistAim } from './assist.js';
 import { createClientSession } from './client-session.js';
 import { createHostSession } from './host-session.js';
 import { createInput } from './input.js';
@@ -18,6 +19,7 @@ const MAX_HIDDEN_FRAME = 1.2;
 const RESULT_DELAY = 1.8;
 const MUTE_KEY = 'dandu-monara-muted';
 const NEUTRAL = Object.freeze({ x: 0, y: 0, fire: false, boost: false, roll: 0 });
+const ESCAPE_PAUSE = 400;
 const DEMO_SECONDS = 3600;
 
 const root = document.documentElement;
@@ -39,7 +41,11 @@ const controls = createInput({
   knob: byId('knob'),
   fire: byId('fire'),
   boost: byId('boost'),
-  roll: byId('roll')
+  roll: byId('roll'),
+  onRelease: () => {
+    releasedAt = performance.now();
+    pause();
+  }
 });
 
 let session = null;
@@ -57,6 +63,8 @@ let boosting = false;
 let introduced = false;
 let attempt = 0;
 let muted = readMuted();
+let crafts = [];
+let releasedAt = -Infinity;
 
 const online = () => mode === 'host' || mode === 'client';
 const inMatch = () => session !== null && mode !== 'menu';
@@ -94,6 +102,7 @@ function fillWithBots(players) {
 function closeSession() {
   session?.close();
   session = null;
+  crafts = [];
   view.clear();
 }
 
@@ -264,7 +273,7 @@ const screens = createScreens({
   again: () => (mode === 'host' ? playHost() : playSolo()),
   resume,
   pause,
-  escape: () => (root.dataset.screen === 'paused' ? resume() : pause()),
+  escape: () => performance.now() - releasedAt > ESCAPE_PAUSE && (root.dataset.screen === 'paused' ? resume() : pause()),
   mute: () => {
     muted = !muted;
     audio.setMuted(muted);
@@ -378,11 +387,17 @@ function finish(state) {
   screens.showResult({ crafts: state.crafts, selfId, hosting: mode !== 'client' });
 }
 
+function playerInput() {
+  const input = controls.read();
+  if (root.dataset.screen !== 'play') return input;
+  return assistAim(input, crafts.find((craft) => craft.id === selfId), crafts);
+}
+
 function advance(dt, limit) {
   accumulator = Math.min(accumulator + dt, limit);
   while (accumulator >= STEP) {
     accumulator -= STEP;
-    session.tick(inMatch() && !resultShown ? controls.read() : NEUTRAL);
+    session.tick(inMatch() && !resultShown ? playerInput() : NEUTRAL);
   }
 }
 
@@ -399,7 +414,7 @@ function frame(elapsed, now) {
   advance(dt, MAX_FRAME);
   if (!session.ready) return;
 
-  const crafts = session.sample(accumulator / STEP, now);
+  crafts = session.sample(accumulator / STEP, now);
   const { state } = session;
   const self = inMatch() ? crafts.find((craft) => craft.id === selfId) : null;
   if (inMatch() && !introduced && crafts.length > 0) {

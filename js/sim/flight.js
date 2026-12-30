@@ -2,9 +2,9 @@ import { CANYON, locate, pointOnPath } from '../shared/canyon.js';
 import { BOOST_SPEED, CRAFT_RADIUS, CRUISE_SPEED } from '../shared/constants.js';
 import { approach, clamp, forwardOf, setHeading, wrapAngle } from './math.js';
 
-const MAX_PITCH = 0.85;
-const YAW_RATE = 1.55;
-const BOOST_YAW_RATE = 1.2;
+export const MAX_PITCH = 0.7;
+export const YAW_RATE = 1.9;
+const BOOST_YAW_RATE = 1.5;
 const FAST_FACTOR = 1.25;
 const ROLL_SECONDS = 0.7;
 const ROLL_COST = 0.22;
@@ -15,6 +15,9 @@ const BOOST_RESTART = 0.15;
 const FLOOR = CANYON.floor + 4;
 const CEILING = CANYON.ceiling - 6;
 const SOFT_EDGE = 18;
+const LOOK_AHEAD = 0.95;
+const AHEAD_MARGIN = 17;
+const GUIDE_RATE = 1.7;
 const WALL_MARGIN = CRAFT_RADIUS + 1.4;
 
 const direction = [0, 0, 0];
@@ -50,7 +53,31 @@ function updateSpeed(craft, input, dt) {
   craft.speed += (target - craft.speed) * approach(2.8, dt);
 }
 
-function steerFromWall(craft, yaw, dt) {
+const yielding = (craft, input) => clamp(1 - Math.max(Math.abs(input.x), Math.abs(craft.bank)) * 1.4, 0, 1);
+
+function guideAhead(craft, input, yaw, dt) {
+  const dx = -Math.sin(yaw);
+  const dz = -Math.cos(yaw);
+  const reach = craft.speed * LOOK_AHEAD;
+  const limit = GUIDE_RATE * yielding(craft, input) * dt;
+  for (const { p, r } of obstacles) {
+    const ox = p[0] - craft.p[0];
+    const oz = p[2] - craft.p[2];
+    const along = ox * dx + oz * dz;
+    if (along < 0 || along > reach + r || Math.abs(p[1] - craft.p[1]) > r + CRAFT_RADIUS) continue;
+    const aside = oz * dx - ox * dz;
+    if (Math.abs(aside) < r + CRAFT_RADIUS + 1) return yaw + (aside >= 0 ? limit : -limit);
+  }
+  const ahead = locate(craft.p[0] + dx * reach, craft.p[2] + dz * reach);
+  if (ahead.clearance >= AHEAD_MARGIN) return yaw;
+  const { tangent } = pointOnPath(ahead.angle);
+  const sense = dx * tangent.x + dz * tangent.z >= 0 ? 1 : -1;
+  const error = wrapAngle(Math.atan2(-tangent.x * sense, -tangent.z * sense) - yaw);
+  const urgency = clamp((AHEAD_MARGIN - ahead.clearance) / AHEAD_MARGIN, 0, 1);
+  return yaw + clamp(error, -limit * urgency, limit * urgency);
+}
+
+function steerFromWall(craft, input, yaw, dt) {
   const place = locate(craft.p[0], craft.p[2]);
   if (place.clearance >= SOFT_EDGE) return yaw;
   const { tangent, outward } = pointOnPath(place.angle);
@@ -64,7 +91,7 @@ function steerFromWall(craft, yaw, dt) {
   const tz = tangent.z * along - outward.z * side * 0.12;
   const error = wrapAngle(Math.atan2(-tx, -tz) - yaw);
   const urgency = clamp((SOFT_EDGE - place.clearance) / (SOFT_EDGE - WALL_MARGIN), 0, 1);
-  const limit = 3.4 * urgency * dt;
+  const limit = 3.4 * urgency * yielding(craft, input) * dt;
   return yaw + clamp(error, -limit, limit);
 }
 
@@ -115,7 +142,8 @@ export function stepCraft(craft, input, dt) {
   const wanted = clamp(clamp(input.y, -1, 1) * MAX_PITCH, lowest, highest);
   pitch += (wanted - pitch) * approach(4.2, dt);
 
-  yaw = steerFromWall(craft, yaw, dt);
+  yaw = guideAhead(craft, input, yaw, dt);
+  yaw = steerFromWall(craft, input, yaw, dt);
   yaw = avoidObstacles(craft, yaw, dt);
   setHeading(craft.q, yaw, pitch);
 

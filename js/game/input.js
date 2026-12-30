@@ -1,3 +1,4 @@
+import { MAX_PITCH, YAW_RATE } from '../sim/flight.js';
 import { clamp } from '../sim/math.js';
 
 const KEYS = {
@@ -9,16 +10,26 @@ const KEYS = {
   ShiftLeft: 'boost', ShiftRight: 'boost',
   KeyQ: 'rollLeft', KeyE: 'rollRight'
 };
-const STICK_TRAVEL = 0.62;
-const MOUSE_DEADZONE = 0.06;
+const TICK = 1 / 60;
+const STICK_TRAVEL = 0.42;
+const MOUSE_SENSITIVITY = 0.003;
+const MOUSE_TURN_GAIN = 3.4;
+const MOUSE_TURN_LIMIT = 1.4;
+const MOUSE_HOLD_TICKS = 50;
+const MOUSE_LEVEL_RATE = 0.022;
+const KEY_PRESS_RATE = 0.075;
+const KEY_RELEASE_RATE = 0.16;
+const KEY_CLIMB = 0.8;
 
 const curve = (value) => Math.sign(value) * Math.abs(value) ** 1.35;
 
-export function createInput({ surface, stickZone, stick, knob, fire, boost, roll }) {
+export function createInput({ surface, stickZone, stick, knob, fire, boost, roll, onRelease }) {
   const input = { x: 0, y: 0, fire: false, boost: false, roll: 0 };
+  const finePointer = window.matchMedia('(pointer: fine)');
   const held = new Set();
   const touch = { id: null, x: 0, y: 0, originX: 0, originY: 0, fire: false, boost: false };
-  const mouse = { active: false, x: 0, y: 0, fire: false, boost: false };
+  const mouse = { turn: 0, climb: 0, idle: 0, fire: false, boost: false };
+  const keys = { x: 0, y: 0 };
   let pendingRoll = 0;
   let enabled = false;
 
@@ -49,6 +60,8 @@ export function createInput({ surface, stickZone, stick, knob, fire, boost, roll
     let y = (touch.originY - event.clientY) / travel;
     const length = Math.hypot(x, y);
     if (length > 1) {
+      touch.originX += (x - x / length) * travel;
+      touch.originY -= (y - y / length) * travel;
       x /= length;
       y /= length;
     }
@@ -91,42 +104,61 @@ export function createInput({ surface, stickZone, stick, knob, fire, boost, roll
   }
 
   function requestRoll(direction) {
-    pendingRoll = direction || (axisX() < 0 ? -1 : 1);
+    pendingRoll = direction || (input.x < 0 ? -1 : 1);
+  }
+
+  const heldAxis = (positive, negative) => (held.has(positive) ? 1 : 0) - (held.has(negative) ? 1 : 0);
+
+  function easeKey(value, target) {
+    const rate = target === 0 || Math.sign(target) !== Math.sign(value || target) ? KEY_RELEASE_RATE : KEY_PRESS_RATE;
+    return value + clamp(target - value, -rate, rate);
   }
 
   function axisX() {
-    const keys = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
-    if (keys) return keys;
+    if (keys.x !== 0) return keys.x;
     if (touch.id !== null) return curve(touch.x);
-    return mouse.active ? mouse.x : 0;
+    return clamp(mouse.turn * MOUSE_TURN_GAIN, -1, 1);
   }
 
   function axisY() {
-    const keys = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
-    if (keys) return keys;
+    if (keys.y !== 0) return keys.y * KEY_CLIMB;
     if (touch.id !== null) return curve(touch.y);
-    return mouse.active ? mouse.y : 0;
+    return mouse.climb;
   }
 
-  const mouseAxis = (offset, size) => {
-    const value = clamp(offset / (size * 0.42), -1, 1);
-    const strength = Math.max(0, Math.abs(value) - MOUSE_DEADZONE) / (1 - MOUSE_DEADZONE);
-    return Math.sign(value) * strength ** 1.2;
-  };
+  function updateKeys() {
+    keys.x = easeKey(keys.x, heldAxis('right', 'left'));
+    keys.y = easeKey(keys.y, heldAxis('up', 'down'));
+    if (keys.x !== 0) mouse.turn = 0;
+    if (keys.y !== 0) mouse.climb = 0;
+  }
+
+  function settleMouse() {
+    mouse.turn -= clamp(mouse.turn * MOUSE_TURN_GAIN, -1, 1) * YAW_RATE * TICK;
+    mouse.idle += 1;
+    if (mouse.idle > MOUSE_HOLD_TICKS) mouse.climb *= 1 - MOUSE_LEVEL_RATE;
+  }
 
   window.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'mouse') return;
-    mouse.active = true;
-    mouse.x = mouseAxis(event.clientX - window.innerWidth / 2, window.innerWidth * 0.8);
-    mouse.y = mouseAxis(window.innerHeight / 2 - event.clientY, window.innerHeight);
+    if (!enabled || event.pointerType !== 'mouse') return;
+    mouse.turn = clamp(mouse.turn + event.movementX * MOUSE_SENSITIVITY, -MOUSE_TURN_LIMIT, MOUSE_TURN_LIMIT);
+    mouse.climb = clamp(mouse.climb - (event.movementY * MOUSE_SENSITIVITY) / MAX_PITCH, -1, 1);
+    mouse.idle = 0;
   });
 
-  document.documentElement.addEventListener('pointerleave', () => {
-    mouse.active = false;
+  function captureMouse() {
+    if (!enabled || !finePointer.matches || document.pointerLockElement) return;
+    Promise.resolve(surface.requestPointerLock?.()).catch(() => undefined);
+  }
+
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && enabled) onRelease();
+    else if (document.pointerLockElement && !enabled) document.exitPointerLock();
   });
 
   surface.addEventListener('pointerdown', (event) => {
     if (!enabled || event.pointerType !== 'mouse') return;
+    captureMouse();
     if (event.button === 0) mouse.fire = true;
     if (event.button === 2) mouse.boost = true;
   });
@@ -167,22 +199,30 @@ export function createInput({ surface, stickZone, stick, knob, fire, boost, roll
     touch.boost = false;
     mouse.fire = false;
     mouse.boost = false;
+    mouse.turn = 0;
+    mouse.climb = 0;
+    keys.x = 0;
+    keys.y = 0;
     pendingRoll = 0;
   }
 
   function read() {
+    updateKeys();
     input.x = axisX();
     input.y = axisY();
     input.fire = held.has('fire') || touch.fire || mouse.fire;
     input.boost = held.has('boost') || touch.boost || mouse.boost;
     input.roll = pendingRoll;
     pendingRoll = 0;
+    settleMouse();
     return input;
   }
 
   function setEnabled(value) {
     enabled = value;
     reset();
+    if (enabled) captureMouse();
+    else if (document.pointerLockElement) document.exitPointerLock();
   }
 
   return { read, setEnabled };

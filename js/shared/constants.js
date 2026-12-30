@@ -7,8 +7,8 @@ export const NET_HZ = 20;
 export const SIM_HZ = 60;
 export const MAX_HP = 3;
 
-export const CRUISE_SPEED = 52;
-export const BOOST_SPEED = 88;
+export const CRUISE_SPEED = 44;
+export const BOOST_SPEED = 74;
 export const CRAFT_RADIUS = 2.6;
 export const BOLT_SPEED = 240;
 export const BOLT_LIFE = 1.4;
@@ -25,7 +25,7 @@ export const SHIELD_SECONDS = 7;
 export const TRIPLE_SECONDS = 9;
 export const FAST_SECONDS = 8;
 export const PICKUP_RESPAWN_SECONDS = 9;
-export const PICKUP_RADIUS = 9;
+export const PICKUP_RADIUS = 11;
 export const TRIPLE_SPREAD = 0.045;
 
 export const SLOT_NAMES = ['Rajaliya', 'Koha', 'Girawa', 'Kobeiya'];

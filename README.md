@@ -12,9 +12,9 @@ GitHub Pages serves the `main` branch as it is. Commit a change to `main` and th
 
 | | Phone (landscape) | Desktop |
 |---|---|---|
-| Steer | Left thumb | Mouse, or WASD / arrows |
+| Steer | Left thumb | Move the mouse, or WASD / arrows |
 | Fire | Crosshair button | Left click or Space |
-| Boost | Double arrow | Shift or right click |
+| Boost | Double arrow | Right click or Shift |
 | Barrel roll | Curved arrow, rolls the way you steer | Q / E |
 
 Boost and roll share the thin teal bar, which refills by itself. Shots pass through you while you roll.

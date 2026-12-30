@@ -23,9 +23,10 @@ import { TAU, distance, setHeading } from './math.js';
 const PICKUP_COUNT = 12;
 const QUEUE_TARGET = 3;
 const STARVED_TICKS = 15;
-const START_SPREAD = 0.62;
+const START_SPREAD = 0.52;
 const RESPAWN_DISTANCE = 0.42;
 const BOT_AIM = 0.35;
+const BOT_CONE = 0.12;
 const IDLE = Object.freeze({ x: 0, y: 0, fire: false, boost: false, roll: 0 });
 
 const createCraftState = ({ id, slot, name, bot }) => ({
@@ -117,7 +118,7 @@ export function createMatch(players, { duration = MATCH_SECONDS } = {}) {
 
   function shoot(craft, pilot) {
     pilot.cooldown = FIRE_INTERVAL;
-    aimShot(craft, state.crafts, aim, craft.bot ? BOT_AIM : undefined);
+    aimShot(craft, state.crafts, aim, craft.bot ? BOT_AIM : undefined, craft.bot ? BOT_CONE : undefined);
     const triple = craft.triple > 0;
     bolts.fire(craft, craft.p, aim, triple);
     emit({ type: 'shot', id: craft.id, p: [...craft.p], q: [...aim], kind: triple ? 'triple' : 'single' });

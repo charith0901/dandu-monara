@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { locate, pointOnPath } from '../shared/canyon.js';
+import { BOOST_SPEED, CRUISE_SPEED } from '../shared/constants.js';
 import { getObstacles } from '../sim/flight.js';
 import { approach, clamp } from '../sim/math.js';
 
@@ -59,7 +60,7 @@ export function createChaseCamera(camera) {
     clock += dt;
     wanted.fromArray(craft.q);
     facing.slerp(wanted, approach(6.5, dt));
-    const pace = clamp((craft.speed - 52) / 50, 0, 1);
+    const pace = clamp((craft.speed - CRUISE_SPEED) / (BOOST_SPEED - CRUISE_SPEED), 0, 1);
     stretch += (pace - stretch) * approach(3, dt);
     lean += (craft.bank - lean) * approach(5, dt);
     focus.fromArray(craft.p);
@@ -69,9 +70,9 @@ export function createChaseCamera(camera) {
     look.set(0, 3, -34).applyQuaternion(facing).add(focus);
     camera.up.copy(UP);
     camera.lookAt(look);
-    roll.setFromAxisAngle(AXIS_Z, -lean * 0.16);
+    roll.setFromAxisAngle(AXIS_Z, -lean * 0.09);
     camera.quaternion.multiply(roll);
-    setFov(66 + stretch * 15, dt);
+    setFov(68 + stretch * 11, dt);
     applyShake(dt);
   }
 
