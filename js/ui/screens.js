@@ -103,6 +103,7 @@ export function createScreens(actions) {
   bind('resume', actions.resume);
   bind('mute', actions.mute);
   bind('full', actions.fullscreen);
+  bind('gauge', actions.meter);
   bind('quit', actions.pause);
   bind('turn', () => root.classList.add('upright'));
   bind('message-close', () => {

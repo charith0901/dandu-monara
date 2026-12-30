@@ -170,7 +170,7 @@ const RECIPES = {
   drumRim: [0.12, 0.6, RIM_DRUM]
 };
 
-export const SOUND_NAMES = Object.keys(RECIPES);
+export const SOUND_NAMES = Object.keys(RECIPES).sort((a, b) => (b === 'tap') - (a === 'tap'));
 
 export function synthesizeInSteps(name, rate) {
   const [seconds, peak, build] = RECIPES[name];

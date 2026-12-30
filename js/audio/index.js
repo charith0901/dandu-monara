@@ -1,6 +1,6 @@
 import { createDrums } from './drums.js';
 import { createEngine } from './engine.js';
-import { finish, SOUND_NAMES, synthesizeInSteps } from './recipes.js';
+import { SOUND_NAMES, synthesizeInSteps } from './recipes.js';
 
 const SAMPLE_RATE = 44100;
 const MAX_VOICES = 18;
@@ -53,35 +53,47 @@ export function createAudio({ openContext: open = openContext } = {}) {
   let pan = 0;
   let nearness = 1;
 
-  let current = null;
-  const waiting = [...SOUND_NAMES];
-  function prepare(name) {
-    if (!samples.has(name)) samples.set(name, finish(synthesizeInSteps(name, SAMPLE_RATE)));
-    return samples.get(name);
-  }
-  function prepareNext() {
-    const deadline = performance.now() + SLICE_MS;
-    while (performance.now() < deadline) {
-      if (!current) {
-        const name = waiting.shift();
-        if (!name) return;
-        if (samples.has(name)) continue;
-        current = { name, steps: synthesizeInSteps(name, SAMPLE_RATE) };
+  function prepareHere() {
+    const waiting = SOUND_NAMES.filter((name) => !samples.has(name));
+    let steps = null;
+    function next() {
+      const deadline = performance.now() + SLICE_MS;
+      while (performance.now() < deadline) {
+        if (!steps) {
+          if (waiting.length === 0) return;
+          steps = synthesizeInSteps(waiting[0], SAMPLE_RATE);
+        }
+        const result = steps.next();
+        if (!result.done) continue;
+        samples.set(waiting.shift(), result.value);
+        steps = null;
       }
-      const result = current.steps.next();
-      if (result.done) {
-        samples.set(current.name, result.value);
-        current = null;
-      }
+      setTimeout(next, 10);
     }
-    setTimeout(prepareNext, 10);
+    next();
   }
-  setTimeout(prepareNext, 0);
+
+  function prepareInWorker() {
+    try {
+      const worker = new Worker(new URL('./synth-worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }) => samples.set(data.name, data.samples);
+      worker.onerror = () => {
+        worker.terminate();
+        prepareHere();
+      };
+      worker.postMessage(SAMPLE_RATE);
+    } catch {
+      prepareHere();
+    }
+  }
+
+  prepareInWorker();
 
   function bufferFor(name) {
     let buffer = buffers.get(name);
     if (!buffer) {
-      const data = prepare(name);
+      const data = samples.get(name);
+      if (!data) return null;
       buffer = context.createBuffer(1, data.length, SAMPLE_RATE);
       buffer.getChannelData(0).set(data);
       buffers.set(name, buffer);
@@ -90,8 +102,10 @@ export function createAudio({ openContext: open = openContext } = {}) {
   }
 
   function start(name, when, gain, rate, panning) {
+    const buffer = bufferFor(name);
+    if (!buffer) return;
     const source = context.createBufferSource();
-    source.buffer = bufferFor(name);
+    source.buffer = buffer;
     source.playbackRate.value = rate;
     const volume = context.createGain();
     volume.gain.value = gain * LEVELS[name];

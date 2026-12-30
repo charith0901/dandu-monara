@@ -31,9 +31,10 @@ export function createChaseCamera(camera) {
       position.z -= outward.z * push;
     }
     for (const { p, r } of getObstacles()) {
+      const reach = r + WALL_GAP;
+      if (Math.abs(p[0] - position.x) > reach || Math.abs(p[2] - position.z) > reach) continue;
       shift.fromArray(p);
       const gap = position.distanceTo(shift);
-      const reach = r + WALL_GAP;
       if (gap < reach) position.sub(shift).multiplyScalar(reach / (gap || 1)).add(shift);
     }
     position.y = clamp(position.y, 1.6, 150);

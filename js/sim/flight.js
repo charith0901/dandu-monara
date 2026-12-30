@@ -1,4 +1,4 @@
-import { CANYON, locate, pointOnPath } from '../shared/canyon.js';
+import { CANYON, clearanceAt, locate, pointOnPath } from '../shared/canyon.js';
 import { BOOST_SPEED, CRAFT_RADIUS, CRUISE_SPEED } from '../shared/constants.js';
 import { approach, clamp, forwardOf, setHeading, wrapAngle } from './math.js';
 
@@ -22,9 +22,30 @@ const WALL_MARGIN = CRAFT_RADIUS + 1.4;
 
 const direction = [0, 0, 0];
 let obstacles = [];
+let spheres = new Float64Array(0);
+let tallest = 0;
 
 export function setObstacles(list) {
   obstacles = list;
+  spheres = new Float64Array(list.length * 4);
+  tallest = 0;
+  list.forEach(({ p, r }, index) => {
+    spheres.set([p[0], p[1], p[2], r], index * 4);
+    tallest = Math.max(tallest, p[1] + r);
+  });
+}
+
+export function insideObstacle(x, y, z) {
+  if (y > tallest) return false;
+  for (let i = 0; i < spheres.length; i += 4) {
+    const dx = x - spheres[i];
+    const dz = z - spheres[i + 2];
+    const r = spheres[i + 3];
+    if (dx > r || dx < -r || dz > r || dz < -r) continue;
+    const dy = y - spheres[i + 1];
+    if (dx * dx + dy * dy + dz * dz < r * r) return true;
+  }
+  return false;
 }
 
 export function getObstacles() {
@@ -62,19 +83,22 @@ function guideAhead(craft, input, yaw, dt) {
   const limit = GUIDE_RATE * yielding(craft, input) * dt;
   let nearest = Infinity;
   let away = 0;
-  for (const { p, r } of obstacles) {
-    const ox = p[0] - craft.p[0];
-    const oz = p[2] - craft.p[2];
+  for (let i = 0; i < spheres.length; i += 4) {
+    const r = spheres[i + 3];
+    const ox = spheres[i] - craft.p[0];
+    const oz = spheres[i + 2] - craft.p[2];
     const along = ox * dx + oz * dz;
-    if (along < 0 || along > reach + r || along >= nearest || Math.abs(p[1] - craft.p[1]) > r + CRAFT_RADIUS) continue;
+    if (along < 0 || along > reach + r || along >= nearest || Math.abs(spheres[i + 1] - craft.p[1]) > r + CRAFT_RADIUS) continue;
     const aside = oz * dx - ox * dz;
     if (Math.abs(aside) >= r + CRAFT_RADIUS + 1) continue;
     nearest = along;
     away = aside >= 0 ? limit : -limit;
   }
   if (away !== 0) return yaw + away;
-  const ahead = locate(craft.p[0] + dx * reach, craft.p[2] + dz * reach);
-  if (ahead.clearance >= AHEAD_MARGIN) return yaw;
+  const aheadX = craft.p[0] + dx * reach;
+  const aheadZ = craft.p[2] + dz * reach;
+  if (clearanceAt(aheadX, aheadZ) >= AHEAD_MARGIN) return yaw;
+  const ahead = locate(aheadX, aheadZ);
   const { tangent } = pointOnPath(ahead.angle);
   const sense = dx * tangent.x + dz * tangent.z >= 0 ? 1 : -1;
   const error = wrapAngle(Math.atan2(-tangent.x * sense, -tangent.z * sense) - yaw);
@@ -83,8 +107,8 @@ function guideAhead(craft, input, yaw, dt) {
 }
 
 function steerFromWall(craft, input, yaw, dt) {
+  if (clearanceAt(craft.p[0], craft.p[2]) >= SOFT_EDGE) return yaw;
   const place = locate(craft.p[0], craft.p[2]);
-  if (place.clearance >= SOFT_EDGE) return yaw;
   const { tangent, outward } = pointOnPath(place.angle);
   const side = Math.sign(place.lateral) || 1;
   const dx = -Math.sin(yaw);
@@ -101,8 +125,8 @@ function steerFromWall(craft, input, yaw, dt) {
 }
 
 function collideWithWall(craft, dt) {
+  if (clearanceAt(craft.p[0], craft.p[2]) >= WALL_MARGIN) return;
   const place = locate(craft.p[0], craft.p[2]);
-  if (place.clearance >= WALL_MARGIN) return;
   const side = Math.sign(place.lateral) || 1;
   const { outward } = pointOnPath(place.angle);
   const push = (WALL_MARGIN - place.clearance) * side;
@@ -113,11 +137,11 @@ function collideWithWall(craft, dt) {
 
 function avoidObstacles(craft, yaw, dt) {
   let turned = yaw;
-  for (const { p, r } of obstacles) {
-    const dx = craft.p[0] - p[0];
-    const dy = craft.p[1] - p[1];
-    const dz = craft.p[2] - p[2];
-    const reach = r + CRAFT_RADIUS;
+  for (let i = 0; i < spheres.length; i += 4) {
+    const dx = craft.p[0] - spheres[i];
+    const dy = craft.p[1] - spheres[i + 1];
+    const dz = craft.p[2] - spheres[i + 2];
+    const reach = spheres[i + 3] + CRAFT_RADIUS;
     const squared = dx * dx + dy * dy + dz * dz;
     if (squared >= reach * reach) continue;
     const length = Math.sqrt(squared) || 1;

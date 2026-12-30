@@ -1,6 +1,6 @@
-import { CANYON, locate } from '../shared/canyon.js';
+import { CANYON, clearanceAt } from '../shared/canyon.js';
 import { BOLT_LIFE, BOLT_SPEED, CRAFT_RADIUS, TRIPLE_SPREAD } from '../shared/constants.js';
-import { getObstacles, isDodging } from './flight.js';
+import { insideObstacle, isDodging } from './flight.js';
 import { forwardOf, setHeading } from './math.js';
 
 export const MAX_BOLTS = 128;
@@ -46,17 +46,7 @@ export function createBoltPool() {
     add(shooter, p, yaw - TRIPLE_SPREAD, pitch);
   }
 
-  function blocked(p) {
-    if (p[1] <= CANYON.floor || p[1] > CANYON.wallHeight) return true;
-    if (locate(p[0], p[2]).clearance <= 0) return true;
-    for (const obstacle of getObstacles()) {
-      const dx = p[0] - obstacle.p[0];
-      const dy = p[1] - obstacle.p[1];
-      const dz = p[2] - obstacle.p[2];
-      if (dx * dx + dy * dy + dz * dz < obstacle.r * obstacle.r) return true;
-    }
-    return false;
-  }
+  const blocked = ([x, y, z]) => y <= CANYON.floor || y > CANYON.wallHeight || clearanceAt(x, z) <= 0 || insideObstacle(x, y, z);
 
   function update(dt, crafts, onHit) {
     for (const bolt of list) {

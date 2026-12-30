@@ -1,6 +1,7 @@
 import { createAudio } from '../audio/index.js';
 import { assistAim } from './assist.js';
 import { createClientSession } from './client-session.js';
+import { createFpsMeter } from './fps-meter.js';
 import { createHostSession } from './host-session.js';
 import { createInput } from './input.js';
 import { createQualityControl } from './quality.js';
@@ -18,6 +19,7 @@ const MAX_FRAME = 0.1;
 const MAX_HIDDEN_FRAME = 1.2;
 const RESULT_DELAY = 1.8;
 const MUTE_KEY = 'dandu-monara-muted';
+const FPS_KEY = 'dandu-monara-fps';
 const NEUTRAL = Object.freeze({ x: 0, y: 0, fire: false, boost: false, roll: 0 });
 const ESCAPE_PAUSE = 400;
 const DEMO_SECONDS = 3600;
@@ -34,6 +36,7 @@ const net = createNet();
 const quality = createQualityControl({ touch, onChange: (next) => applyQuality(next) });
 const view = createView(byId('view'), quality.current());
 const hud = createHud(byId('hud'));
+const meter = createFpsMeter(byId('fps'));
 const controls = createInput({
   surface: byId('view'),
   stickZone: byId('stick-zone'),
@@ -49,6 +52,7 @@ const controls = createInput({
 });
 
 let session = null;
+let setting = quality.current();
 let mode = 'menu';
 let roomCode = '';
 let roomLink = '';
@@ -62,30 +66,31 @@ let resultShown = false;
 let boosting = false;
 let introduced = false;
 let attempt = 0;
-let muted = readMuted();
+let muted = readFlag(MUTE_KEY);
 let crafts = [];
 let releasedAt = -Infinity;
 
 const online = () => mode === 'host' || mode === 'client';
 const inMatch = () => session !== null && mode !== 'menu';
 
-function readMuted() {
+function readFlag(key) {
   try {
-    return localStorage.getItem(MUTE_KEY) === '1';
+    return localStorage.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-function saveMuted() {
+function saveFlag(key, value) {
   try {
-    localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+    localStorage.setItem(key, value ? '1' : '0');
   } catch {
     return;
   }
 }
 
 function applyQuality(next) {
+  setting = next;
   root.dataset.quality = `${next.quality} ${next.ratio}`;
   view.setQuality(next);
 }
@@ -278,9 +283,13 @@ const screens = createScreens({
     muted = !muted;
     audio.setMuted(muted);
     screens.setMuted(muted);
-    saveMuted();
+    saveFlag(MUTE_KEY, muted);
   },
-  fullscreen: toggleFullscreen
+  fullscreen: toggleFullscreen,
+  meter: () => {
+    meter.setEnabled(!meter.enabled);
+    saveFlag(FPS_KEY, meter.enabled);
+  }
 });
 
 net.on('lobby', () => {
@@ -408,7 +417,8 @@ function cameraMode(self, state) {
 
 function frame(elapsed, now) {
   const dt = Math.min(elapsed, MAX_FRAME);
-  quality.frame(elapsed);
+  meter.frame(elapsed, setting);
+  if (inMatch() && !paused) quality.frame(elapsed);
   if (!session || paused) return;
   clock += dt;
   advance(dt, MAX_FRAME);
@@ -451,6 +461,11 @@ function frame(elapsed, now) {
   if (!resultShown && endTimer > RESULT_DELAY) finish(state);
 }
 
+function prepare() {
+  const { state } = createHostSession({ players: fillWithBots([]) });
+  view.warmUp(state.crafts, state.pickups);
+}
+
 const ticker = createTicker({
   onFrame: frame,
   onHidden: (elapsed) => {
@@ -475,7 +490,9 @@ document.addEventListener('visibilitychange', () => {
 
 audio.setMuted(muted);
 screens.setMuted(muted);
+meter.setEnabled(readFlag(FPS_KEY));
 applyQuality(quality.current());
+prepare();
 goHome();
 ticker.start();
 

@@ -45,6 +45,8 @@ export function createHud(root) {
   const lead = [0, 0, 0];
   const chips = new Map();
   const pointers = new Map();
+  let width = window.innerWidth;
+  let height = window.innerHeight;
 
   const hull = Array.from({ length: MAX_HP }, () => element(find('#hull'), 'plate'));
   const setHull = setter((hp) => hull.forEach((plate, index) => plate.classList.toggle('lost', index >= hp)));
@@ -100,6 +102,7 @@ export function createHud(root) {
       const health = node.querySelector('span');
       pointers.set(craft.id, {
         node,
+        arrow: node.querySelector('i'),
         visible: setter((value) => node.classList.toggle('on', value)),
         away: setter((value) => node.classList.toggle('away', value)),
         locked: setter((value) => node.classList.toggle('locked', value)),
@@ -109,7 +112,7 @@ export function createHud(root) {
     });
   }
 
-  function placeMarker(craft, camera, width, height, locked) {
+  function placeMarker(craft, camera, locked) {
     const pointer = pointers.get(craft.id);
     if (!pointer) return;
     pointer.visible(craft.alive);
@@ -136,12 +139,15 @@ export function createHud(root) {
     }
     pointer.away(away);
     pointer.node.style.transform = `translate(${((x + 1) * width) / 2}px, ${((1 - y) * height) / 2}px)`;
-    if (away) pointer.node.style.setProperty('--turn', `${angle}rad`);
+    if (away) pointer.arrow.style.transform = `rotate(${angle.toFixed(2)}rad) translateY(-95%)`;
+  }
+
+  function measure() {
+    width = window.innerWidth;
+    height = window.innerHeight;
   }
 
   function update({ crafts, self, phase, timeLeft, camera }) {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
     setClock(Math.ceil(timeLeft));
     let top = 0;
     for (const craft of crafts) top = Math.max(top, craft.score);
@@ -159,7 +165,7 @@ export function createHud(root) {
     for (const { key, seconds, show } of powers) show(Math.ceil(Math.min(1, self[key] / seconds) * 40));
     const target = self.alive && phase === 'play' ? findTarget(self, crafts, lead) : null;
     setLocked(Boolean(target));
-    for (const craft of crafts) placeMarker(craft, camera, width, height, craft === target);
+    for (const craft of crafts) placeMarker(craft, camera, craft === target);
     if (!self.alive) {
       const ring = center.firstElementChild;
       ring?.style.setProperty('--left', self.respawn / RESPAWN_SECONDS);
@@ -169,6 +175,8 @@ export function createHud(root) {
     point.set(self.p[0] + forward[0] * AIM_DISTANCE, self.p[1] + forward[1] * AIM_DISTANCE, self.p[2] + forward[2] * AIM_DISTANCE).project(camera);
     crosshair.style.transform = `translate(${((point.x + 1) * width) / 2}px, ${((1 - point.y) * height) / 2}px)`;
   }
+
+  window.addEventListener('resize', measure);
 
   const showCount = (value) => element(replaceCenter(), value > 0 ? 'count' : 'count go', value > 0 ? value : ICONS.boost);
 

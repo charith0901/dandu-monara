@@ -13,6 +13,7 @@ export const ICONS = {
   sound: line('<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>'),
   muted: line('<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>'),
   full: line('<path d="M4 9V4.500h4.500M15.500 4.500H20V9M20 15v4.500h-4.500M8.500 19.500H4V15"/>'),
+  gauge: line('<path d="M4.500 17.500a9 9 0 1 1 15 0M12 13.500l4-5"/><circle cx="12" cy="14" r="1.400" fill="currentColor"/>'),
   wait: line('<path d="M7 3.500h10M7 20.500h10M8 3.500c0 4.500 8 6 8 8.500s-8 4-8 8.500M16 3.500c0 4.500-8 6-8 8.500s8 4 8 8.500"/>'),
   fire: line('<circle cx="12" cy="12" r="6.500"/><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/>'),
   boost: line('<path d="M6 13l6-6 6 6M6 19l6-6 6 6"/>'),

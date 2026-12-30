@@ -103,7 +103,9 @@ button { appearance: none; border: 0; padding: 0; background: none; color: inher
 #corner { position: absolute; z-index: 3; top: var(--safe-top); right: var(--safe-right); display: flex; }
 #quit { display: none; }
 [data-screen="play"] #quit { display: grid; }
-[data-screen="play"] #full { display: none; }
+[data-screen="play"] #full, [data-screen="play"] #gauge { display: none; }
+#fps { position: absolute; z-index: 7; top: var(--safe-top); left: calc(var(--safe-left) + 52px); padding: 4px 10px; border-radius: 99px; background: var(--shade); color: var(--cream); font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; contain: content; }
+#fps b { font-size: 18px; color: var(--sun); }
 [data-screen="play"].touch #mute { display: none; }
 
 #menu { flex-direction: column; justify-content: center; gap: calc(var(--unit) * 4); padding-left: max(var(--safe-left), 7vw); }
@@ -211,6 +213,7 @@ html:not(.hosting) #start, .hosting #waiting, .hosting #again-wait, html:not(.ho
 #clock { padding: calc(var(--unit) * .4) 0; border-radius: 99px; background: var(--shade); min-width: calc(var(--unit) * 7); text-align: center; font-size: calc(var(--unit) * 3.4); line-height: 1; font-variant-numeric: tabular-nums; }
 #clock.finale { color: var(--ember); animation: beat 1s infinite; }
 
+#crosshair, .marker { will-change: transform; }
 #crosshair { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #crosshair i { position: absolute; left: calc(var(--unit) * -1.7); top: calc(var(--unit) * -1.7); width: calc(var(--unit) * 3.4); height: calc(var(--unit) * 3.4); border: 2.5px solid var(--cream); border-radius: 50%; box-shadow: 0 0 0 1.5px var(--shade), inset 0 0 0 1.5px var(--shade); transition: transform .12s, border-color .12s; }
 #crosshair i::after { content: ""; position: absolute; inset: 0; margin: auto; width: 4px; height: 4px; border-radius: 50%; background: var(--cream); box-shadow: 0 0 0 1.5px var(--shade); }
@@ -228,7 +231,7 @@ html:not(.hosting) #start, .hosting #waiting, .hosting #again-wait, html:not(.ho
 .marker.shielded span { background: #fff; height: 5px; }
 .marker.away span { display: none; }
 .marker.away svg { left: calc(var(--unit) * -.8); top: calc(var(--unit) * -.8); }
-.marker.away i { display: block; position: absolute; left: calc(var(--unit) * -1.1); top: calc(var(--unit) * -1.1); width: calc(var(--unit) * 2.2); height: calc(var(--unit) * 2.2); transform: rotate(var(--turn)) translateY(calc(var(--unit) * -2.1)); background: currentColor; clip-path: polygon(50% 0, 88% 62%, 50% 42%, 12% 62%); }
+.marker.away i { display: block; position: absolute; left: calc(var(--unit) * -1.1); top: calc(var(--unit) * -1.1); width: calc(var(--unit) * 2.2); height: calc(var(--unit) * 2.2);  background: currentColor; clip-path: polygon(50% 0, 88% 62%, 50% 42%, 12% 62%); }
 .marker.away { filter: drop-shadow(0 0 1px var(--umber)) drop-shadow(0 0 1px var(--umber)); }
 
 #vitals { position: absolute; left: 50%; bottom: var(--safe-bottom); width: calc(var(--unit) * 18); transform: translateX(-50%); }

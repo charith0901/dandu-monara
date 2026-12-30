@@ -36,6 +36,12 @@ export function pointOnPath(angle, lateral = 0, height = 45) {
   };
 }
 
+export function clearanceAt(x, z) {
+  const angle = Math.atan2(z, x);
+  const r = centerRadius(angle);
+  return halfWidth(angle) - Math.abs((Math.hypot(x, z) - r) * (r / Math.hypot(r, centerSlope(angle))));
+}
+
 export function locate(x, z) {
   const angle = (Math.atan2(z, x) + TAU) % TAU;
   const r = centerRadius(angle);

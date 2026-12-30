@@ -44,20 +44,30 @@ export function createView(canvas, { quality, ratio }) {
   }
 
   function modelFor(craft) {
-    let entry = models.get(craft.id);
+    let entry = models.get(craft.slot);
     if (!entry) {
       const model = createCraft({ slot: craft.slot, quality: level });
       stage.scene.add(model.object);
-      entry = { model, alive: true };
-      models.set(craft.id, entry);
+      entry = { model, alive: false };
+      models.set(craft.slot, entry);
     }
     return entry;
+  }
+
+  function pickupFor({ id, type }) {
+    let model = pickups.get(id);
+    if (!model) {
+      model = createPickup(type);
+      stage.scene.add(model.object);
+      pickups.set(id, model);
+    }
+    return model;
   }
 
   function placeCraft(craft, dt) {
     const entry = modelFor(craft);
     const { model } = entry;
-    if (entry.alive && !craft.alive) effects.stopTrail(craft.id);
+    if (entry.alive && !craft.alive) effects.stopTrail(craft.slot);
     entry.alive = craft.alive;
     model.object.visible = craft.alive;
     if (!craft.alive) return;
@@ -74,9 +84,8 @@ export function createView(canvas, { quality, ratio }) {
     motion.shield = craft.shield;
     motion.alive = craft.alive;
     model.update(dt, motion);
-    model.object.updateMatrixWorld(true);
     model.engine.getWorldPosition(engine).toArray(enginePoint);
-    effects.trail(craft.id, craft.slot, enginePoint, model.object.quaternion.toArray(attitude), craft.speed, craft.boost);
+    effects.trail(craft.slot, craft.slot, enginePoint, model.object.quaternion.toArray(attitude), craft.speed, craft.boost);
   }
 
   function placeBolts(list) {
@@ -90,13 +99,8 @@ export function createView(canvas, { quality, ratio }) {
 
   function placePickups(list, dt, time) {
     for (const pickup of list) {
-      let model = pickups.get(pickup.id);
-      if (!model) {
-        model = createPickup(pickup.type);
-        model.object.position.fromArray(pickup.p);
-        stage.scene.add(model.object);
-        pickups.set(pickup.id, model);
-      }
+      const model = pickupFor(pickup);
+      model.object.position.fromArray(pickup.p);
       model.object.visible = pickup.active && model.object.position.distanceTo(stage.camera.position) < PICKUP_SIGHT;
       if (model.object.visible) model.update(dt, time);
     }
@@ -118,21 +122,41 @@ export function createView(canvas, { quality, ratio }) {
   }
 
   function clear() {
-    for (const [id, { model }] of models) {
-      effects.stopTrail(id);
-      stage.scene.remove(model.object);
-      model.dispose();
+    for (const [slot, entry] of models) {
+      effects.stopTrail(slot);
+      entry.alive = false;
+      entry.model.object.visible = false;
     }
-    for (const model of pickups.values()) {
-      stage.scene.remove(model.object);
-      model.dispose();
-    }
-    models.clear();
-    pickups.clear();
+    for (const model of pickups.values()) model.object.visible = false;
     boltShown.forEach((shown, index) => shown && boltMeshes.hide(index));
     boltShown.fill(false);
     boltMeshes.flush();
   }
 
-  return { camera, lens: stage.camera, effects, draw, clear, resize, setQuality };
+  function warmUp(roster, items) {
+    const saved = [];
+    for (const craft of roster) modelFor(craft).model.object.position.fromArray(craft.p);
+    for (const item of items) pickupFor(item).object.position.fromArray(item.p);
+    boltMeshes.set(0, roster[0].p, roster[0].q, 0);
+    boltMeshes.flush();
+    stage.camera.position.fromArray(roster[0].p);
+    world.update(0, 0, roster[0].p);
+    stage.update(0, 0, roster[0].p);
+    stage.scene.traverse((object) => {
+      saved.push([object, object.visible, object.frustumCulled, object.autoUpdate]);
+      object.visible = true;
+      object.frustumCulled = false;
+      if (object.isLOD) object.autoUpdate = false;
+    });
+    stage.render();
+    for (const [object, visible, culled, automatic] of saved) {
+      object.visible = visible;
+      object.frustumCulled = culled;
+      if (object.isLOD) object.autoUpdate = automatic;
+    }
+    boltMeshes.hide(0);
+    clear();
+  }
+
+  return { camera, lens: stage.camera, effects, draw, clear, warmUp, resize, setQuality };
 }
