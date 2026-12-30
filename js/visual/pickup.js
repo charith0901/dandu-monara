@@ -74,7 +74,12 @@ export function createPickup(type) {
     if (this === ring) this.matrixWorld.multiply(spin.makeRotationZ(angle));
     else if (this === badge) this.matrixWorld.multiply(spin.makeRotationY(Math.sin(angle * 2.2) * 0.45));
   };
-  object.add(ring, plate, badge, flare);
+  const rig = new Group();
+  rig.add(ring, plate, badge, flare);
+  object.add(rig);
+  object.userData.rig = rig;
+  for (const node of [rig, ring, plate, badge]) node.matrixAutoUpdate = false;
+  object.userData.girth = 8;
   return {
     object,
     update(dt, time) {

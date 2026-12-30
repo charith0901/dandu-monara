@@ -1,5 +1,6 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Uint16BufferAttribute } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Matrix4, Vector3 } from 'three';
 import { centerRadius, halfWidth, pointOnPath } from '../shared/canyon.js';
+import { gatherProbes } from './sightline.js';
 import { fbm3, noise3, smoothstep } from './noise.js';
 import { DAGOBAS, FALLS, HALLS, LIONS, PADDIES, TEMPLES, WHEELS } from './layout.js';
 
@@ -272,31 +273,90 @@ function wallShade(position, at, i, j) {
   return 0.78 + bulge * 0.3;
 }
 
-function gridIndex(step) {
+const PARTS = [
+  { s: 0, meadow: false }, { s: 0, meadow: true }, { s: 1, meadow: false }, { s: 1, meadow: true }
+];
+const LEVELS = [1, 2, 4];
+const MEADOW_SLOPE = 0.645;
+
+function partIndex(geometry, { s, meadow }, step) {
+  const { normal, glow } = geometry.attributes;
   const indices = [];
   const perColumn = ROWS + 1;
   const perSide = (SEGMENTS + 1) * perColumn;
-  for (let s = 0; s < 2; s++) {
-    for (let i = 0; i < SEGMENTS; i += step) {
-      for (let j = 0; j < ROWS; j++) {
-        const a = s * perSide + i * perColumn + j;
-        const b = a + perColumn * step;
-        if (s === 1) indices.push(a, b, b + 1, a, b + 1, a + 1);
-        else indices.push(a, b + 1, b, a, a + 1, b + 1);
+  const grassy = v => normal.getY(v) > MEADOW_SLOPE && glow.getZ(v) === 1;
+  for (let i = 0; i < SEGMENTS; i += step) {
+    for (let j = 0; j < ROWS; j++) {
+      const a = s * perSide + i * perColumn + j;
+      const b = a + perColumn * step;
+      if ((grassy(a) && grassy(b) && grassy(a + 1) && grassy(b + 1)) !== meadow) continue;
+      if (s === 1) indices.push(a, b, b + 1, a, b + 1, a + 1);
+      else indices.push(a, b + 1, b, a, a + 1, b + 1);
+    }
+  }
+  return indices;
+}
+
+function partGeometry(whole, indices) {
+  if (!indices.length) return null;
+  const slots = new Map();
+  const packed = indices.map(v => {
+    if (!slots.has(v)) slots.set(v, slots.size);
+    return slots.get(v);
+  });
+  const geometry = new BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(whole.attributes)) {
+    const data = new Float32Array(slots.size * itemSize);
+    let o = 0;
+    for (const v of slots.keys()) for (let k = 0; k < itemSize; k++) data[o++] = array[v * itemSize + k];
+    geometry.setAttribute(name, new Float32BufferAttribute(data, itemSize));
+  }
+  geometry.setIndex(packed);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function groundProbes(geometry) {
+  const level = geometry.index;
+  const { position } = geometry.attributes;
+  const corner = new Vector3();
+  const other = new Vector3();
+  const points = [];
+  for (let k = 0; k < level.count; k += 6) {
+    const quad = [0, 1, 2, 5].map(n => level.getX(k + n));
+    corner.fromBufferAttribute(position, quad[0]);
+    const reach = Math.max(...quad.map(v => corner.distanceTo(other.fromBufferAttribute(position, v))));
+    if (reach < 60) points.push([corner.x, corner.y, corner.z, reach]);
+    else {
+      const steps = Math.ceil(reach / 24);
+      for (const [from, to] of [[0, 3], [1, 2], [0, 1], [3, 2]]) {
+        for (let i = 0; i <= steps; i++) {
+          corner.fromBufferAttribute(position, quad[from]).lerp(other.fromBufferAttribute(position, quad[to]), i / steps);
+          points.push([corner.x, corner.y, corner.z, 14]);
+        }
       }
     }
   }
-  return new Uint16BufferAttribute(indices, 1);
+  return gatherProbes(points, 16);
 }
 
-export function buildTerrain(material) {
-  const group = new Group();
+function raiseGround(position, sightline) {
+  const at = (i, j) => ((i % COLUMNS) * (ROWS + 1) + j) * 3;
+  for (const step of LEVELS) {
+    for (let i = 0; i < COLUMNS; i += step) {
+      for (let j = 0; j < ROWS - 1; j++) sightline.addPatch(position, at(i, j), at(i + step, j), at(i, j + 1), at(i + step, j + 1));
+    }
+  }
+}
+
+export function buildTerrain(batches, sightline) {
+  const still = new Matrix4();
+  const pieces = [];
   const sides = [buildSide(-1), buildSide(1)];
   const perColumn = ROWS + 1;
   const perSide = (SEGMENTS + 1) * perColumn;
-  const levels = [gridIndex(1), gridIndex(2), gridIndex(4)];
   for (let c = 0; c < CHUNKS; c++) {
-    const geometry = new BufferGeometry();
+    const whole = new BufferGeometry();
     const arrays = { position: 3, normal: 3, color: 3, glow: 3, uv: 2 };
     for (const [name, size] of Object.entries(arrays)) {
       const data = new Float32Array(perSide * 2 * size);
@@ -310,23 +370,26 @@ export function buildTerrain(material) {
           }
         }
       });
-      geometry.setAttribute(name, new Float32BufferAttribute(data, size));
+      whole.setAttribute(name, new Float32BufferAttribute(data, size));
     }
-    geometry.setIndex(levels[0]);
-    geometry.computeBoundingSphere();
-    const mesh = new Mesh(geometry, material);
-    mesh.receiveShadow = true;
-    mesh.name = `canyon-${c}`;
-    group.add(mesh);
+    whole.computeBoundingSphere();
+    const { center } = whole.boundingSphere;
+    for (const part of PARTS) {
+      const levels = LEVELS.map(step => partGeometry(whole, partIndex(whole, part, step)));
+      if (!levels[0]) continue;
+      const item = batches.add(part.meadow ? 'meadow' : 'land', levels.map(level => level ?? levels[0]), still, {
+        probes: groundProbes(levels[0])
+      });
+      pieces.push({ item, x: center.x, z: center.z });
+    }
   }
+  sides.forEach(({ position }) => raiseGround(position, sightline));
+  sightline.seal();
   return {
-    group,
     update(focus) {
-      for (const mesh of group.children) {
-        const { center } = mesh.geometry.boundingSphere;
-        const distance = Math.hypot(center.x - focus.x, center.z - focus.z);
-        const index = levels[distance > 330 ? 2 : distance > 165 ? 1 : 0];
-        if (mesh.geometry.index !== index) mesh.geometry.setIndex(index);
+      for (const { item, x, z } of pieces) {
+        const distance = Math.hypot(x - focus.x, z - focus.z);
+        batches.setLevel(item, distance > 330 ? 2 : distance > 165 ? 1 : 0);
       }
     }
   };

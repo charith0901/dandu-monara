@@ -4,6 +4,7 @@ import {
 import { halfWidth, pointOnPath } from '../shared/canyon.js';
 import { SKY_GLSL, SUN_DIRECTION, skyPainting, vec } from './atmosphere.js';
 import { ARCHES, PILLARS, WATERFALLS } from './layout.js';
+import { gatherProbes, meshProbes, sightTarget } from './sightline.js';
 import { createWaterTexture } from './textures.js';
 
 const TAU = Math.PI * 2;
@@ -43,7 +44,7 @@ export function createWater() {
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   geometry.setAttribute('flow', new Float32BufferAttribute(flow, 2));
-  geometry.setIndex(indices);
+  geometry.setIndex(indices.concat(indices));
   const river = new ShaderMaterial({
     fog: true,
     side: DoubleSide,
@@ -105,9 +106,40 @@ export function createWater() {
     `
   });
   const surface = new Mesh(geometry, river);
+  surface.renderOrder = 1;
   surface.name = 'river';
   surface.frustumCulled = false;
   group.add(surface);
+
+  const REACHES = 40;
+  const perReach = indices.length / REACHES;
+  const reaches = Array.from({ length: REACHES }, (unused, k) => {
+    const points = [];
+    for (let i = (k * COLUMNS) / REACHES; i <= ((k + 1) * COLUMNS) / REACHES; i++) {
+      for (let j = 0; j <= ROWS; j++) {
+        const o = (i * (ROWS + 1) + j) * 3;
+        points.push([position[o], 0, position[o + 2], 9]);
+      }
+    }
+    return sightTarget(gatherProbes(points, 24));
+  });
+  const shown = new Uint8Array(REACHES);
+
+  function trimRiver(sightline) {
+    let gapStart = 0;
+    let gap = 0;
+    for (let k = 0; k < REACHES; k++) shown[k] = sightline.seesAny(reaches[k]) ? 1 : 0;
+    for (let k = 0, run = 0; k < REACHES * 2; k++) {
+      run = shown[k % REACHES] ? 0 : run + 1;
+      if (run > gap) {
+        gap = Math.min(run, REACHES);
+        gapStart = k - run + 1;
+      }
+    }
+    surface.visible = gap < REACHES;
+    const start = gap ? (gapStart + gap) % REACHES : 0;
+    geometry.setDrawRange(start * perReach, (REACHES - gap) * perReach);
+  }
 
   const fallMaterial = new ShaderMaterial({
     fog: true,
@@ -230,6 +262,8 @@ export function createWater() {
     sheet.computeBoundingSphere();
     const mesh = new Mesh(sheet, fallMaterial);
     mesh.name = 'waterfall';
+    mesh.userData.near = true;
+    mesh.userData.probes = meshProbes(sheet, mesh.matrix);
     mesh.renderOrder = 6;
     group.add(mesh);
 
@@ -252,6 +286,7 @@ export function createWater() {
 
   return {
     group,
+    trimRiver,
     update(time) {
       clock.value = time;
     }

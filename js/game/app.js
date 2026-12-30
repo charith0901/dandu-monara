@@ -2,6 +2,7 @@ import { createAudio } from '../audio/index.js';
 import { assistAim } from './assist.js';
 import { createClientSession } from './client-session.js';
 import { createFpsMeter } from './fps-meter.js';
+import { createGraphicsProbe } from './graphics-probe.js';
 import { createHostSession } from './host-session.js';
 import { createInput } from './input.js';
 import { createQualityControl } from './quality.js';
@@ -36,7 +37,8 @@ const net = createNet();
 const quality = createQualityControl({ touch, onChange: (next) => applyQuality(next) });
 const view = createView(byId('view'), quality.current());
 const hud = createHud(byId('hud'));
-const meter = createFpsMeter(byId('fps'));
+const probe = createGraphicsProbe(view.context);
+const meter = createFpsMeter(byId('fps'), byId('view'), probe);
 const controls = createInput({
   surface: byId('view'),
   stickZone: byId('stick-zone'),
@@ -417,9 +419,8 @@ function cameraMode(self, state) {
 
 function frame(elapsed, now) {
   const dt = Math.min(elapsed, MAX_FRAME);
-  meter.frame(elapsed, setting);
-  if (inMatch() && !paused) quality.frame(elapsed);
   if (!session || paused) return;
+  if (inMatch()) quality.frame(elapsed);
   clock += dt;
   advance(dt, MAX_FRAME);
   if (!session.ready) return;
@@ -434,6 +435,7 @@ function frame(elapsed, now) {
   }
   for (const event of session.takeEvents()) handleEvent(event);
 
+  if (meter.enabled) probe.begin();
   view.draw({
     crafts,
     bolts: session.bolts.list,
@@ -443,6 +445,7 @@ function frame(elapsed, now) {
     dt,
     time: clock
   });
+  if (meter.enabled) probe.end();
 
   root.dataset.phase = state.phase;
   if (!inMatch()) {
@@ -461,13 +464,21 @@ function frame(elapsed, now) {
   if (!resultShown && endTimer > RESULT_DELAY) finish(state);
 }
 
+function timedFrame(elapsed, now) {
+  if (!meter.enabled || paused) return frame(elapsed, now);
+  const start = performance.now();
+  frame(elapsed, now);
+  meter.worked(performance.now() - start);
+  meter.frame(elapsed, setting);
+}
+
 function prepare() {
   const { state } = createHostSession({ players: fillWithBots([]) });
   view.warmUp(state.crafts, state.pickups);
 }
 
 const ticker = createTicker({
-  onFrame: frame,
+  onFrame: timedFrame,
   onHidden: (elapsed) => {
     if (mode === 'host' && session) advance(elapsed, MAX_HIDDEN_FRAME);
   }

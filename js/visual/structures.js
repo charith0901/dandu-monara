@@ -1,11 +1,12 @@
 import {
-  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry,
+  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry,
   Matrix4, Mesh, SphereGeometry, TorusGeometry, Vector2, Vector3
 } from 'three';
 import { halfWidth, pointOnPath } from '../shared/canyon.js';
 import { GeometryBuilder, place } from './builder.js';
 import { ARCHES, DAGOBAS, FORTRESSES, HALLS, LIONS, PILLARS, TEMPLES, WHEELS } from './layout.js';
 import { createRandom, fbm3, noise3, smoothstep } from './noise.js';
+import { meshProbes } from './sightline.js';
 import { hillPoint } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -343,7 +344,7 @@ function buildElephant() {
   return b.build();
 }
 
-function buildFortress(materials, add) {
+function buildFortress(add) {
   const height = 205;
   const radius = 88;
   const rock = buildRock(radius, height, 12, 56, 26, v => 1.34 - 0.42 * smoothstep(0, 0.34, v) + 0.16 * smoothstep(0.42, 0.86, v) - 0.05 * smoothstep(0.93, 1, v), 0.8, 95);
@@ -381,10 +382,10 @@ function buildFortress(materials, add) {
   const palace = stone.build();
   const spires = metal.build();
   for (const { x, z, turn, size } of FORTRESSES) {
-    add(rock, materials.land, place(x, 0, z, 0, turn, 0, size), { cast: false, far: true });
+    add(rock, 'land', place(x, 0, z, 0, turn, 0, size), { cast: false, far: true });
     const top = place(x, height * size, z, 0, turn, 0, size);
-    add(palace, materials.stone, top, { cast: false, far: true });
-    add(spires, materials.bronze, top, { cast: false, far: true });
+    add(palace, 'stone', top, { cast: false, far: true });
+    add(spires, 'bronze', top, { cast: false, far: true });
   }
 }
 
@@ -395,75 +396,82 @@ function basis(point, side) {
   return new Matrix4().makeBasis(x, y, z).setPosition(point.x, point.y, point.z);
 }
 
-export function buildStructures(materials) {
+export function buildStructures(materials, batches) {
   const group = new Group();
   const spinning = [];
   const near = [];
 
-  function add(geometry, material, matrix, { cast = true, far = false } = {}) {
-    const mesh = new Mesh(geometry, material);
-    mesh.matrixAutoUpdate = false;
-    mesh.matrix.copy(matrix);
-    mesh.castShadow = cast;
-    mesh.receiveShadow = true;
-    mesh.userData.cast = cast;
-    mesh.userData.spot = new Vector3().setFromMatrixPosition(matrix);
-    group.add(mesh);
-    if (!far) near.push(mesh);
-    return mesh;
+  function add(geometry, kind, matrix, { cast = true, far = false } = {}) {
+    const { center, radius } = geometry.boundingSphere;
+    const item = batches.add(kind, [geometry], matrix, {
+      cast,
+      probes: meshProbes(geometry, matrix),
+      spot: center.clone().applyMatrix4(matrix),
+      radius: radius * matrix.getMaxScaleOnAxis()
+    });
+    if (!far) near.push({ item, at: new Vector3().setFromMatrixPosition(matrix) });
   }
 
-  buildFortress(materials, add);
-  add(buildRock(215, 15, 3, 40, 2, () => 1, 1), materials.land, place(0, 0, 0), { cast: false, far: true });
+  buildFortress(add);
+  add(buildRock(215, 15, 3, 40, 2, () => 1, 1), 'land', place(0, 0, 0), { cast: false, far: true });
 
   for (const arch of ARCHES) {
     const { stone, metal } = buildArch(arch);
     const x = new Vector3(arch.outward.x, 0, arch.outward.z);
     const z = new Vector3(arch.tangent.x, 0, arch.tangent.z);
     const matrix = new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z).setPosition(arch.x, 0, arch.z);
-    add(stone, materials.stone, matrix);
-    add(metal, materials.bronze, matrix, { cast: false });
+    add(stone, 'stone', matrix);
+    add(metal, 'bronze', matrix, { cast: false });
   }
 
   const crowns = [0, 1, 2].map(buildCrown);
   for (const item of PILLARS) {
     const rock = buildRock(item.radius, item.height + 2, 20 + item.index * 3, 20, 10, v => 1.1 - 0.26 * smoothstep(0, 0.4, v) + 0.16 * smoothstep(0.5, 0.9, v));
-    add(rock, materials.land, place(item.x, -2, item.z));
+    add(rock, 'land', place(item.x, -2, item.z));
     const yaw = Math.atan2(item.tangent.x, item.tangent.z) + (item.index % 3) * 0.25;
     const matrix = place(item.x, item.height - 0.2, item.z, 0, yaw, 0, item.radius / 8);
-    add(crowns[item.kind].stone, materials.stone, matrix);
-    if (crowns[item.kind].metal) add(crowns[item.kind].metal, materials.bronze, matrix, { cast: false });
+    add(crowns[item.kind].stone, 'stone', matrix);
+    if (crowns[item.kind].metal) add(crowns[item.kind].metal, 'bronze', matrix, { cast: false });
   }
 
   const wheel = buildWheel();
   WHEELS.forEach((item, i) => {
     const p = pointOnPath(item.angle, item.side * (halfWidth(item.angle) + 2.4), item.height);
     const matrix = basis(p, item.side).multiply(place(0, 0, 0, 0, 0, 0, item.radius, item.radius, item.radius * 0.8));
-    add(wheel.still, materials.stone, matrix, { cast: false });
-    const mesh = add(wheel.spin, materials.bronze, matrix, { cast: false });
+    add(wheel.still, 'stone', matrix, { cast: false });
+    const mesh = new Mesh(wheel.spin, materials.bronze);
+    const { center, radius } = wheel.spin.boundingSphere;
+    const hub = center.clone().applyMatrix4(matrix);
+    mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = -1;
+    mesh.name = 'wheel';
+    mesh.userData.probes = new Float32Array([hub.x, hub.y, hub.z, radius * matrix.getMaxScaleOnAxis()]);
+    mesh.userData.at = new Vector3().setFromMatrixPosition(matrix);
+    group.add(mesh);
     spinning.push({ mesh, base: matrix.clone(), speed: i % 2 ? 0.16 : -0.16 });
   });
 
   const lion = buildLion();
   for (const item of LIONS) {
     const p = pointOnPath(item.angle, item.side * (halfWidth(item.angle) + 7), 1.2);
-    add(lion, materials.stone, basis(p, item.side));
+    add(lion, 'stone', basis(p, item.side));
   }
 
   const temple = buildTemple();
   for (const item of TEMPLES) {
     const p = pointOnPath(item.angle, item.side * (halfWidth(item.angle) + 1.9), item.height);
     const matrix = basis(p, item.side);
-    add(temple.stone, materials.stone, matrix);
-    add(temple.metal, materials.bronze, matrix, { cast: false });
+    add(temple.stone, 'stone', matrix);
+    add(temple.metal, 'bronze', matrix, { cast: false });
   }
 
   const dagoba = buildDagoba();
   for (const item of DAGOBAS) {
     const p = hillPoint(item.angle, item.side, item.away);
     const matrix = basis(p, item.side).multiply(place(0, 0.6, 0, 0, 0, 0, item.radius));
-    add(dagoba.stone, materials.stone, matrix, { cast: false, far: true });
-    add(dagoba.metal, materials.bronze, matrix, { cast: false });
+    add(dagoba.stone, 'stone', matrix, { cast: false, far: true });
+    add(dagoba.metal, 'bronze', matrix, { cast: false });
   }
 
   const hall = { stone: new GeometryBuilder(), metal: new GeometryBuilder() };
@@ -474,43 +482,39 @@ export function buildStructures(materials) {
   for (const item of HALLS) {
     const p = hillPoint(item.angle, item.side, item.away);
     const matrix = basis(p, item.side);
-    add(hallStone, materials.stone, matrix);
-    add(hallMetal, materials.bronze, matrix, { cast: false });
+    add(hallStone, 'stone', matrix);
+    add(hallMetal, 'bronze', matrix, { cast: false });
   }
 
   const random = createRandom(88);
-  const herd = [];
+  const elephant = buildElephant();
   for (const deg of [12, 36, 69, 107, 149, 185, 210, 252, 293, 322]) {
     const side = random() > 0.5 ? 1 : -1;
+    const herd = [];
     for (let i = 0; i < 3; i++) {
       const angle = ((deg + (random() - 0.5) * 2.4) * Math.PI) / 180;
       const p = pointOnPath(angle, side * halfWidth(angle) * (0.58 + random() * 0.16), -0.9);
       herd.push(place(p.x, p.y, p.z, 0, random() * TAU, 0, i === 2 ? 0.62 : 0.95 + random() * 0.25));
     }
+    herd.forEach(matrix => add(elephant, 'stone', matrix, { cast: false, far: true }));
   }
-  const elephants = new InstancedMesh(buildElephant(), materials.stone, herd.length);
-  herd.forEach((matrix, i) => elephants.setMatrixAt(i, matrix));
-  elephants.name = 'elephants';
-  elephants.computeBoundingSphere();
-  elephants.userData.cast = false;
-  group.add(elephants);
 
   const turn = new Matrix4();
   let sight = 420;
   return {
     group,
     update(time, focus) {
-      for (const item of spinning) {
-        item.mesh.matrix.multiplyMatrices(item.base, turn.makeRotationZ(time * item.speed));
-        item.mesh.matrixWorldNeedsUpdate = true;
+      for (const { mesh, base, speed } of spinning) {
+        mesh.userData.near = mesh.userData.at.distanceTo(focus) < sight;
+        if (!mesh.userData.near) continue;
+        mesh.matrix.multiplyMatrices(base, turn.makeRotationZ(time * speed));
+        mesh.matrixWorld.copy(mesh.matrix);
       }
-      for (const mesh of near) mesh.visible = mesh.userData.spot.distanceTo(focus) < sight;
+      for (const { item, at } of near) item.near = at.distanceTo(focus) < sight;
     },
     setQuality(quality) {
+      for (const { mesh } of spinning) mesh.receiveShadow = quality !== 'low';
       sight = quality === 'low' ? 300 : quality === 'medium' ? 370 : 430;
-      group.children.forEach(mesh => {
-        mesh.castShadow = mesh.userData.cast && quality !== 'low';
-      });
     }
   };
 }

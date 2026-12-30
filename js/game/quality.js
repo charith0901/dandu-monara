@@ -11,8 +11,10 @@ const LADDER = [
   { quality: 'low', ratio: 0.65 }
 ];
 const TOUCH_START = 3;
-const SLOW_FRAME = 1 / 45;
-const VERY_SLOW_FRAME = 1 / 25;
+const LIMITS = {
+  touch: { slow: 1 / 45, verySlow: 1 / 25 },
+  desktop: { slow: 1 / 24, verySlow: 1 / 15 }
+};
 const SMOOTH_FRAME = 1 / 57;
 const WINDOW_SECONDS = 2;
 const SLOW_WINDOWS = 4;
@@ -25,6 +27,7 @@ const SETTLE_SECONDS = 2;
 export function createQualityControl({ touch, onChange }) {
   const samples = new Float32Array(MAX_FRAMES);
   const start = touch ? TOUCH_START : 0;
+  const limits = touch ? LIMITS.touch : LIMITS.desktop;
   let step = start;
   let frames = 0;
   let elapsed = 0;
@@ -57,9 +60,9 @@ export function createQualityControl({ touch, onChange }) {
   }
 
   function judge(typical) {
-    slow = typical > SLOW_FRAME ? slow + 1 : 0;
+    slow = typical > limits.slow ? slow + 1 : 0;
     smooth = typical < SMOOTH_FRAME ? smooth + 1 : 0;
-    if (slow >= (typical > VERY_SLOW_FRAME ? VERY_SLOW_WINDOWS : SLOW_WINDOWS)) move(1);
+    if (slow >= (typical > limits.verySlow ? VERY_SLOW_WINDOWS : SLOW_WINDOWS)) move(1);
     else if (smooth >= SMOOTH_WINDOWS && step > start && climbs < MAX_CLIMBS) {
       climbs += 1;
       move(-1);

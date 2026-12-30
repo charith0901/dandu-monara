@@ -204,7 +204,7 @@ export function createCraft({ slot = 0, quality = 'high' } = {}) {
   const shapes = [0.85, 0.42].map((fineness, i) => {
     const mesh = new Mesh(craftGeometry(slot, fineness), material);
     mesh.customDepthMaterial = depth;
-    mesh.frustumCulled = false;
+    mesh.renderOrder = -3;
     mesh.name = `craft-${i}`;
     body.addLevel(mesh, i * 42);
     return mesh;
@@ -219,7 +219,11 @@ export function createCraft({ slot = 0, quality = 'high' } = {}) {
     return flare;
   });
   const shield = createShield(color);
-  object.add(body, ...flares, shield);
+  const rig = new Group();
+  rig.add(body, ...flares, shield);
+  object.add(rig);
+  object.userData.rig = rig;
+  object.userData.girth = 9;
 
   const muzzles = [-1, 1].map(side => {
     const node = new Object3D();
@@ -230,6 +234,11 @@ export function createCraft({ slot = 0, quality = 'high' } = {}) {
   const engine = new Object3D();
   engine.position.set(0, -0.34 * SCALE, 1.75 * SCALE + SHIFT);
   object.add(engine);
+
+  for (const node of [rig, body, ...shapes, shield, ...muzzles, engine]) {
+    node.updateMatrix();
+    node.matrixAutoUpdate = false;
+  }
 
   function setQuality(next) {
     for (const shape of shapes) shape.castShadow = next !== 'low';

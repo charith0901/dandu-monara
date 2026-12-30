@@ -158,5 +158,5 @@ export function createView(canvas, { quality, ratio }) {
     clear();
   }
 
-  return { camera, lens: stage.camera, effects, draw, clear, warmUp, resize, setQuality };
+  return { camera, context: stage.renderer.getContext(), lens: stage.camera, effects, draw, clear, warmUp, resize, setQuality };
 }

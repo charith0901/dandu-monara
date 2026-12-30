@@ -15,6 +15,12 @@ export function readPoint(source, out) {
   return out.set(source.x, source.y, source.z);
 }
 
+const depthOf = entry => entry.object.userData.depth ?? entry.z;
+
+function nearFirst(a, b) {
+  return a.renderOrder - b.renderOrder || a.material.id - b.material.id || depthOf(a) - depthOf(b) || a.id - b.id;
+}
+
 function createEnvironment(renderer, sky) {
   const scene = new Scene();
   const dome = new Mesh(sky.geometry, sky.material);
@@ -48,6 +54,7 @@ export function createStage(canvas, { quality = 'high' } = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.info.autoReset = false;
+  renderer.setOpaqueSort(nearFirst);
   renderer.setClearColor(0xd98a3c, 1);
 
   const scene = new Scene();
@@ -59,6 +66,7 @@ export function createStage(canvas, { quality = 'high' } = {}) {
   const camera = new PerspectiveCamera(64, 1, 0.5, 900);
   camera.position.set(420, 50, 14);
 
+  sky.matrixAutoUpdate = false;
   scene.add(sky);
   scene.add(new HemisphereLight(0xe2b6e0, 0x6f5a55, 1.5));
 
@@ -105,6 +113,8 @@ export function createStage(canvas, { quality = 'high' } = {}) {
         sun.shadow.map = null;
       }
     }
+    sun.shadow.autoUpdate = level !== 'low';
+    sun.shadow.needsUpdate = true;
     post.setQuality(level);
     applySize();
   }

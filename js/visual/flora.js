@@ -5,6 +5,7 @@ import {
 import { halfWidth, pointOnPath } from '../shared/canyon.js';
 import { GeometryBuilder, place } from './builder.js';
 import { createRandom } from './noise.js';
+import { gatherProbes } from './sightline.js';
 import { DAGOBAS, FALLS, HALLS, LIONS, PILLARS, TEMPLES, WHEELS } from './layout.js';
 import { arcTo, bankHeight, CHUNKS, chunkOf, hillPoint, paddyAmount, rimHeight, wallPoint } from './terrain.js';
 
@@ -387,8 +388,15 @@ export function plantFlora(material, sight) {
       shared.setAttribute('tint', new InstancedBufferAttribute(tints, 4));
       shared.boundingSphere = geometry.boundingSphere;
       mesh.computeBoundingSphere();
+      const { center, radius } = geometry.boundingSphere;
+      const spot = new Vector3();
+      mesh.userData.probes = gatherProbes(list.map(({ matrix }) => {
+        spot.copy(center).applyMatrix4(matrix);
+        return [spot.x, spot.y, spot.z, radius * matrix.getMaxScaleOnAxis() * 1.03 + 0.3];
+      }), 24);
       mesh.userData.reach = REACH[kind];
       mesh.castShadow = false;
+      mesh.renderOrder = -2;
       mesh.receiveShadow = Boolean(shadow);
       mesh.userData.full = list.length;
       mesh.userData.shadow = Boolean(shadow);
@@ -408,7 +416,8 @@ export function plantFlora(material, sight) {
         const sphere = mesh.boundingSphere;
         const distance = sphere.center.distanceTo(focus) - sphere.radius;
         const { reach, full, density } = mesh.userData;
-        mesh.visible = distance < reach * scale;
+        mesh.userData.depth = distance;
+        mesh.userData.near = distance < reach * scale;
         const thin = distance > 150 * scale ? 0.7 : 1;
         mesh.count = Math.max(1, Math.round(full * density * thin));
         mesh.castShadow = shadows && mesh.userData.shadow && distance < 12;
@@ -419,7 +428,10 @@ export function plantFlora(material, sight) {
       scale = REACH_SCALE[quality] ?? 0.88;
       sight.value = scale;
       shadows = quality === 'high';
-      for (const mesh of meshes) mesh.userData.density = density;
+      for (const mesh of meshes) {
+        mesh.userData.density = density;
+        mesh.receiveShadow = mesh.userData.shadow && quality !== 'low';
+      }
     },
     dispose() {
       meshes.forEach(mesh => {

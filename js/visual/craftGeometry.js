@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, LatheGeometry,
-  Matrix3, Matrix4, OctahedronGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3
+  Matrix3, Matrix4, OctahedronGeometry, Quaternion, Sphere, SphereGeometry, TorusGeometry, Vector2, Vector3
 } from 'three';
 import { SLOT_COLORS } from '../shared/constants.js';
 import { place } from './builder.js';
@@ -511,7 +511,9 @@ export function craftGeometry(slot, fineness = 1) {
     buildWings(b, cloth);
     buildTail(b, cloth);
     buildRider(b, cloth);
-    cache.set(key, b.build());
+    const geometry = b.build();
+    geometry.boundingSphere = new Sphere(new Vector3(0, 0.6, 0), 8.5);
+    cache.set(key, geometry);
   }
   return cache.get(key);
 }

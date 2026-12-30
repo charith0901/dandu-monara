@@ -104,7 +104,9 @@ button { appearance: none; border: 0; padding: 0; background: none; color: inher
 #quit { display: none; }
 [data-screen="play"] #quit { display: grid; }
 [data-screen="play"] #full, [data-screen="play"] #gauge { display: none; }
-#fps { position: absolute; z-index: 7; top: var(--safe-top); left: calc(var(--safe-left) + 52px); padding: 4px 10px; border-radius: 99px; background: var(--shade); color: var(--cream); font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; contain: content; }
+#fps { position: absolute; z-index: 7; top: calc(var(--safe-top) + 46px); left: var(--safe-left); padding: 4px 10px; border-radius: 10px; background: var(--shade); color: var(--cream); font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; pointer-events: none; contain: content; }
+#fps p { margin: 0; }
+#fps span { display: block; }
 #fps b { font-size: 18px; color: var(--sun); }
 [data-screen="play"].touch #mute { display: none; }
 

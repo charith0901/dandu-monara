@@ -28,6 +28,10 @@ const vertexBody = `
   vec4 dmSpot = vec4(transformed, 1.0);
   vec3 dmUp = objectNormal;
   vHue = 0.0;
+  #ifdef USE_BATCHING
+    dmSpot = batchingMatrix * dmSpot;
+    dmUp = mat3(batchingMatrix) * dmUp;
+  #endif
   #ifdef USE_INSTANCING
     vHue = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 437.58);
     #ifdef DM_TINT
@@ -55,7 +59,7 @@ const tintBody = `
   #endif
 `;
 
-function patch(material, { tint = false, sway = 0, surface = '', light = '', key }, { clock, sight }) {
+function patch(material, { tint = false, sway = 0, surface = '', light = '', plain = false, key }, { clock, sight }) {
   material.defines = material.defines || {};
   if (tint) material.defines.DM_TINT = '';
   if (sway) material.defines.DM_SWAY = sway.toFixed(4);
@@ -68,15 +72,19 @@ function patch(material, { tint = false, sway = 0, surface = '', light = '', key
     shader.fragmentShader = fragmentHead + shader.fragmentShader
       .replace('#include <specularmap_fragment>', `#include <specularmap_fragment>\n${surface}`)
       .replace('#include <emissivemap_fragment>', light);
+    if (plain) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '');
   };
   material.customProgramCacheKey = () => key;
   return material;
 }
 
-const landSurface = `
+const landGround = `
   vec4 dmRock = texture2D(map, vMapUv * 0.37);
   vec3 dmGrain = texture2D(map, vMapUv * 4.6).rgb;
   float dmBroad = texture2D(map, vSpot.xz * 0.0052 + vSpot.y * 0.003).a;
+`;
+
+const landRock = `
   float dmStreak = texture2D(map, vec2(vMapUv.x * 1.9, vMapUv.y * 0.09)).a;
   vec3 dmStone = diffuseColor.rgb * (0.85 + 0.7 * dmRock.g) * mix(vec3(1.16, 0.80, 0.52), vec3(1.05, 0.93, 0.76), dmBroad);
   vec3 dmFace = abs(cross(dFdx(vSpot), dFdy(vSpot)));
@@ -87,9 +95,9 @@ const landSurface = `
   dmStone *= mix(1.0, 0.30 + 1.65 * dmNear.g, 0.35 + 0.55 * dmClose);
   dmStone *= mix(1.0, 0.26, smoothstep(0.46, 0.66, dmStreak) * (1.0 - smoothstep(0.35, 0.75, vUp)) * 0.85);
   dmStone *= 1.0 - 0.45 * smoothstep(9.0, 0.0, vSpot.y);
+`;
 
-  float dmGreen = smoothstep(0.34, 0.74, vUp + (dmRock.a - 0.5) * 0.9 + 0.55 * vGlow.b);
-  dmGreen = max(dmGreen, smoothstep(0.55, 0.66, dmBroad + (dmRock.a - 0.5) * 0.5) * 0.75);
+const landGrass = `
   vec3 dmGrass = mix(vec3(0.030, 0.105, 0.028), vec3(0.165, 0.200, 0.045), dmBroad * 0.9 + 0.35 * (dmGrain.g - 0.4));
   dmGrass *= 0.45 + 1.5 * dmGrain.g;
 
@@ -99,7 +107,9 @@ const landSurface = `
   float dmBush = mix(smoothstep(0.12, 0.42, dmRow), 0.72, dmBlur);
   vec3 dmTea = mix(vec3(0.075, 0.060, 0.022), mix(vec3(0.022, 0.135, 0.040), vec3(0.085, 0.285, 0.070), dmGrain.g * 1.5), dmBush);
   dmGrass = mix(dmGrass, dmTea, smoothstep(0.35, 0.6, vGlow.r + (dmRock.a - 0.5) * 0.3));
-  diffuseColor.rgb = mix(dmStone, dmGrass, dmGreen);
+`;
+
+const landPaddy = `
 
   float dmPlot = smoothstep(0.4, 0.6, vGlow.g);
   float dmFlood = 0.0;
@@ -117,6 +127,19 @@ const landSurface = `
   }
   specularStrength = 0.10 + 0.25 * smoothstep(10.0, 0.0, vSpot.y) * (1.0 - dmGreen);
 `;
+
+const landSurface = `${landGround}${landRock}
+  float dmGreen = smoothstep(0.34, 0.74, vUp + (dmRock.a - 0.5) * 0.9 + 0.55 * vGlow.b);
+  dmGreen = max(dmGreen, smoothstep(0.55, 0.66, dmBroad + (dmRock.a - 0.5) * 0.5) * 0.75);
+${landGrass}
+  diffuseColor.rgb = mix(dmStone, dmGrass, dmGreen);
+${landPaddy}`;
+
+const meadowSurface = `${landGround}
+  const float dmGreen = 1.0;
+${landGrass}
+  diffuseColor.rgb = dmGrass;
+${landPaddy}`;
 
 const landLight = `
   totalEmissiveRadiance += dmFlood * vec3(0.74, 0.40, 0.16) * (0.75 + 0.25 * sin(vSpot.x * 1.7 + dmTime) * sin(vSpot.z * 1.3));
@@ -149,10 +172,13 @@ export function createWorldMaterials() {
   const metal = createMetalTextures();
   const leaves = createLeafTexture();
 
-  const land = patch(new MeshPhongMaterial({
+  const ground = {
     map: rock.map, normalMap: rock.normalMap, vertexColors: true, shininess: 24, specular: 0x8a6a48
-  }), { surface: landSurface, light: landLight, key: 'dm-land' }, shared);
+  };
+  const land = patch(new MeshPhongMaterial(ground), { surface: landSurface, light: landLight, key: 'dm-land' }, shared);
+  const meadow = patch(new MeshPhongMaterial(ground), { surface: meadowSurface, light: landLight, plain: true, key: 'dm-meadow' }, shared);
   land.normalScale.set(0.75, 0.75);
+  meadow.normalScale.set(0.75, 0.75);
 
   const stone = patch(new MeshPhongMaterial({
     map: carved.map, normalMap: carved.normalMap, vertexColors: true, shininess: 20, specular: 0x7a6248
@@ -172,5 +198,5 @@ export function createWorldMaterials() {
   }, shared);
   foliage.color = new Color(0.66, 0.82, 0.66);
 
-  return { clock, sight, land, stone, bronze, foliage };
+  return { clock, sight, land, meadow, stone, bronze, foliage };
 }
