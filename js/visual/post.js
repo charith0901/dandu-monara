@@ -1,6 +1,6 @@
 import {
-  BufferGeometry, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, NoBlending,
-  OrthographicCamera, RGBAFormat, ShaderMaterial, Vector2, WebGLRenderTarget
+  BufferGeometry, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, RGBAFormat, RGBFormat,
+  ShaderMaterial, UnsignedInt101111Type, Vector2, WebGLRenderTarget
 } from 'three';
 
 const PROFILES = {
@@ -103,6 +103,9 @@ export function createPost(renderer) {
     strength: { value: 0.42 }, exposure: { value: 0.80 }
   });
 
+  const pixels = renderer.extensions.has('EXT_color_buffer_float')
+    ? { type: UnsignedInt101111Type, format: RGBFormat }
+    : { type: HalfFloatType, format: RGBAFormat };
   let profile = PROFILES.high;
   let width = 1;
   let height = 1;
@@ -112,7 +115,7 @@ export function createPost(renderer) {
 
   function target(w, h, options = {}) {
     return new WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
-      type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter,
+      ...pixels, minFilter: LinearFilter, magFilter: LinearFilter,
       depthBuffer: false, generateMipmaps: false, ...options
     });
   }
@@ -127,7 +130,7 @@ export function createPost(renderer) {
 
   function build() {
     release();
-    main = target(width, height, { depthBuffer: true, samples: profile.samples });
+    main = target(width, height, { depthBuffer: true, resolveDepthBuffer: false, samples: profile.samples });
     let w = Math.ceil(width / profile.first);
     let h = Math.ceil(height / profile.first);
     for (let i = 0; i < profile.levels; i++) {
@@ -160,7 +163,6 @@ export function createPost(renderer) {
     render(scene, view) {
       if (!main) build();
       renderer.setRenderTarget(main);
-      renderer.clear();
       renderer.render(scene, view);
       bright.uniforms.source.value = main.texture;
       bright.uniforms.texel.value.set(profile.first * 0.25 / width, profile.first * 0.25 / height);
