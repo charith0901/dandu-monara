@@ -113,6 +113,7 @@ button { appearance: none; border: 0; padding: 0; background: none; color: inher
 #menu { flex-direction: column; justify-content: center; gap: calc(var(--unit) * 4); padding-left: max(var(--safe-left), 7vw); }
 h1 { font: 800 calc(var(--unit) * 9)/1 Abhaya, serif; color: var(--maroon); }
 h1 small { display: block; margin-top: calc(var(--unit) * .5); font-size: .42em; color: var(--umber); }
+#credit { position: absolute; right: var(--safe-right); bottom: calc(var(--safe-bottom) + var(--unit)); padding: 4px 12px; border-radius: 99px; background: var(--shade); color: var(--cream); font-size: 12px; text-decoration: none; }
 #keys { padding: 5px 16px; border-radius: 99px; background: var(--shade); position: absolute; z-index: 1; left: max(var(--safe-left), 7vw); bottom: calc(var(--safe-bottom) + var(--unit)); display: none; flex-wrap: wrap; gap: calc(var(--unit) * 2.4); list-style: none; }
 #keys li { display: flex; align-items: center; gap: 6px; }
 #keys span { width: calc(var(--unit) * 2.2); height: calc(var(--unit) * 2.2); color: var(--brass); }

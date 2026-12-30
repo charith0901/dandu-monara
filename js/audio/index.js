@@ -1,6 +1,10 @@
+import { CLIPS } from './clips.js';
 import { createDrums } from './drums.js';
 import { createEngine } from './engine.js';
+import { createLoader } from './loader.js';
 import { SOUND_NAMES, synthesizeInSteps } from './recipes.js';
+import { createScore } from './score.js';
+import { BOOST_SPEED, CRUISE_SPEED } from '../shared/constants.js';
 
 const SAMPLE_RATE = 44100;
 const MAX_VOICES = 18;
@@ -35,7 +39,8 @@ function limiterCurve() {
   return curve;
 }
 
-export function createAudio({ openContext: open = openContext } = {}) {
+export function createAudio({ openContext: open = openContext, clips = CLIPS, folder } = {}) {
+  const loader = createLoader(clips, folder);
   const samples = new Map();
   const buffers = new Map();
   const lastPlayed = new Map();
@@ -44,6 +49,7 @@ export function createAudio({ openContext: open = openContext } = {}) {
   let effects = null;
   let engine = null;
   let drums = null;
+  let score = null;
   let muted = false;
   let paused = false;
   let voices = 0;
@@ -90,6 +96,8 @@ export function createAudio({ openContext: open = openContext } = {}) {
   prepareInWorker();
 
   function bufferFor(name) {
+    const recorded = loader.get(name);
+    if (recorded) return recorded;
     let buffer = buffers.get(name);
     if (!buffer) {
       const data = samples.get(name);
@@ -145,6 +153,8 @@ export function createAudio({ openContext: open = openContext } = {}) {
     effects.connect(master);
     engine = createEngine(context, master);
     drums = createDrums((name, when, gain, rate) => start(name, when, gain, rate, 0));
+    score = createScore(context, master, loader, clips);
+    loader.decode(context);
   }
 
   function place(p) {
@@ -189,11 +199,19 @@ export function createAudio({ openContext: open = openContext } = {}) {
       listenerP = p || null;
       listenerQ = q || null;
       if (!context || paused) return;
-      drums.update(context.currentTime, timeLeft);
+      const build = drums.update(context.currentTime, timeLeft, score.has('finale'));
       sinceControl += dt;
       if (sinceControl < CONTROL_SECONDS) return;
       sinceControl = 0;
-      engine.update(active, speed, Math.min(1, Math.max(0, Number(boost) || 0)));
+      const push = Math.min(1, Math.max(0, Number(boost) || 0));
+      engine.update(active, speed, push, score.has('engine'));
+      score.update({
+        playing: active,
+        build,
+        pace: Math.max(0, speed) / CRUISE_SPEED,
+        drive: Math.min(1, Math.max(0, (speed - CRUISE_SPEED) / (BOOST_SPEED - CRUISE_SPEED))),
+        boost: push
+      });
     },
     play(name, { p, gain = 1 } = {}) {
       if (!context || paused || muted || !(name in LEVELS)) return;

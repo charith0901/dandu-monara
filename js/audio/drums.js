@@ -18,12 +18,17 @@ export function createDrums(strike) {
   let movedAt = -10;
 
   return {
-    update(now, timeLeft) {
+    update(now, timeLeft, silent) {
       if (timeLeft !== lastLeft) movedAt = now;
       lastLeft = timeLeft;
       if (!(timeLeft > 0 && timeLeft <= FINALE_SECONDS) || now - movedAt > STALL) {
         running = false;
-        return;
+        return 0;
+      }
+      const progress = Math.min(1, Math.max(0.001, 1 - timeLeft / FINALE_SECONDS));
+      if (silent) {
+        running = false;
+        return progress;
       }
       if (!running || nextTime < now - 0.1) {
         if (!running) step = 0;
@@ -32,7 +37,7 @@ export function createDrums(strike) {
       }
       while (nextTime < now + LOOKAHEAD) {
         const left = timeLeft - (nextTime - now);
-        if (left <= 0.02) return;
+        if (left <= 0.02) return progress;
         const build = Math.min(1, Math.max(0, 1 - left / FINALE_SECONDS));
         const level = 0.3 + 0.7 * build;
         const beat = step % STEPS;
@@ -46,6 +51,7 @@ export function createDrums(strike) {
         nextTime += 60 / (94 + 56 * build) / 4;
         step++;
       }
+      return progress;
     },
     stop() {
       running = false;

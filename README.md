@@ -34,3 +34,5 @@ Needs a browser from 2023 or later (Safari 16.4+, any recent Chrome). Browsers b
 ## Licences
 
 Three.js 0.188.0 (MIT), PeerJS 1.5.5 (MIT), Abhaya Libre and Saira Condensed fonts (SIL OFL 1.1). Licence files sit beside each.
+
+Sounds in `sounds/` made with ElevenLabs (elevenlabs.io), free plan, non-commercial use only.

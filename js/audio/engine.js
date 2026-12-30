@@ -89,7 +89,7 @@ export function createEngine(context, output) {
   const steer = (param, value, glide = GLIDE) => param.setTargetAtTime(value, context.currentTime, glide);
 
   return {
-    update(active, speed, boost) {
+    update(active, speed, boost, windOnly) {
       const pace = Math.max(0, speed) / CRUISE_SPEED;
       const drive = clamp01((speed - CRUISE_SPEED) / (BOOST_SPEED - CRUISE_SPEED));
       const pitch = 30 + 40 * pace;
@@ -101,7 +101,7 @@ export function createEngine(context, output) {
       steer(roar.frequency, 150 + 170 * pace + 320 * boost);
       steer(roarLevel.gain, 0.45 + 0.75 * boost);
       steer(clatter.playbackRate, 0.6 + 0.5 * pace);
-      steer(level.gain, active ? 0.2 + 0.05 * drive + 0.04 * boost : 0, 0.14);
+      steer(level.gain, active && !windOnly ? 0.2 + 0.05 * drive + 0.04 * boost : 0, 0.14);
       steer(wind.frequency, 320 + 430 * pace);
       steer(windLevel.gain, active ? 0.05 + 0.036 * Math.min(2, pace * pace) + 0.05 * drive : 0, 0.2);
     }
