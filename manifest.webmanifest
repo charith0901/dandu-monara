@@ -1,0 +1,11 @@
+{
+  "name": "Dandu Monara",
+  "short_name": "Dandu Monara",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#04110f",
+  "theme_color": "#04110f",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

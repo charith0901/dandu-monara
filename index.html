@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-screen="loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#04110f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Fly peacock machines through a glowing canyon. Solo or with up to four friends.">
+  <title>Dandu Monara</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="veil"></div>
+  <div id="loading" role="status" aria-label="Loading"><img src="./icon.svg" alt=""></div>
+
+  <section id="hud" aria-hidden="true">
+    <div id="hurt"></div>
+    <div id="markers"></div>
+    <div id="crosshair"><i></i><b></b></div>
+    <div id="top">
+      <div class="scores" id="scores-left"></div>
+      <div id="clock"><span></span></div>
+      <div class="scores" id="scores-right"></div>
+    </div>
+    <div id="vitals">
+      <div id="powers"></div>
+      <div id="hull"></div>
+      <div id="energy"><i></i></div>
+    </div>
+    <div id="center"></div>
+  </section>
+
+  <section id="touch">
+    <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
+    <button id="roll" class="pad" aria-label="Barrel roll" data-icon="roll"></button>
+    <button id="boost" class="pad" aria-label="Boost" data-icon="boost"></button>
+    <button id="fire" class="pad" aria-label="Fire" data-icon="fire"></button>
+  </section>
+
+  <nav id="corner">
+    <button id="mute" class="small" aria-label="Sound" data-icon="sound"></button>
+    <button id="full" class="small" aria-label="Full screen" data-icon="full"></button>
+    <button id="quit" class="small" aria-label="Pause" data-icon="pause"></button>
+  </nav>
+
+  <main id="menu" class="screen">
+    <header>
+      <h1><span lang="si">දඬු මොණර</span><small>Dandu Monara</small></h1>
+    </header>
+    <div class="actions">
+      <button id="solo" class="eye big" data-icon="play"><em>Solo</em></button>
+      <button id="host" class="eye" data-icon="host"><em>Create</em></button>
+      <button id="join" class="eye" data-icon="join"><em>Join</em></button>
+    </div>
+    <ul id="keys" aria-label="Desktop controls">
+      <li><span data-icon="mouse"></span><kbd>WASD</kbd></li>
+      <li><span data-icon="fire"></span><kbd>Click</kbd><kbd>Space</kbd></li>
+      <li><span data-icon="boost"></span><kbd>Shift</kbd></li>
+      <li><span data-icon="roll"></span><kbd>Q</kbd><kbd>E</kbd></li>
+    </ul>
+  </main>
+
+  <main id="lobby" class="screen">
+    <button class="small back" aria-label="Leave room" data-icon="back"></button>
+    <div id="code" aria-label="Room code"></div>
+    <button id="share" class="eye" data-icon="share"><em>Share</em></button>
+    <div id="seats"></div>
+    <button id="start" class="eye big" data-icon="play"><em>Start</em></button>
+    <p id="waiting"><span data-icon="wait"></span>Waiting for host</p>
+  </main>
+
+  <main id="entry" class="screen">
+    <button class="small back" aria-label="Back" data-icon="back"></button>
+    <div id="slots" aria-live="polite" aria-label="Room code"></div>
+    <div id="letters"></div>
+  </main>
+
+  <main id="result" class="screen">
+    <div id="podium"></div>
+    <div class="actions">
+      <button id="home" class="eye" data-icon="home"><em>Menu</em></button>
+      <button id="again" class="eye big" data-icon="again"><em>Again</em></button>
+    </div>
+    <p id="again-wait"><span data-icon="wait"></span>Waiting for host</p>
+  </main>
+
+  <main id="paused" class="screen">
+    <div class="actions">
+      <button id="leave" class="eye" data-icon="home"><em>Leave</em></button>
+      <button id="resume" class="eye big" data-icon="play"><em>Resume</em></button>
+    </div>
+  </main>
+
+  <div id="connecting" role="status" aria-label="Connecting">
+    <button class="small back" aria-label="Cancel" data-icon="back"></button>
+    <span data-icon="wait"></span>
+  </div>
+
+  <div id="message" role="alertdialog" aria-labelledby="message-title" aria-describedby="message-text">
+    <div class="card">
+      <span id="message-icon"></span>
+      <h2 id="message-title"></h2>
+      <p id="message-text"></p>
+      <div class="actions">
+        <button id="message-close" class="eye" data-icon="home"><em>Menu</em></button>
+        <button id="message-retry" class="eye" data-icon="again"><em>Retry</em></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <button id="turn" aria-label="Turn your phone sideways" data-icon="turn"></button>
+</body>
+</html>
