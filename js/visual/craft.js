@@ -1,9 +1,10 @@
 import {
-  AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshDepthMaterial, MeshStandardMaterial,
-  Object3D, RGBADepthPacking, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Vector3
+  AdditiveBlending, CanvasTexture, Color, DoubleSide, Group, LOD, Mesh, MeshDepthMaterial, MeshStandardMaterial,
+  Object3D, RGBADepthPacking, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial
 } from 'three';
 import { SLOT_COLORS } from '../shared/constants.js';
-import { craftGeometry } from './craftGeometry.js';
+import { SUNLIGHT_DIRECTION, vec } from './atmosphere.js';
+import { craftGeometry, POD_OFFSET } from './craftGeometry.js';
 import { createCraftTextures } from './textures.js';
 
 const SCALE = 0.86;
@@ -26,12 +27,12 @@ vec2 dmTurn(vec2 p, float a) {
 void dmDeform(inout vec3 p, inout vec3 n) {
   if (aAnim.x > 0.5 && aAnim.x < 1.5) {
     float side = aAnim.y;
-    vec3 hinge = vec3(0.72 * side, 0.24, -0.62);
+    vec3 hinge = vec3(0.86 * side, 0.2, -0.3);
     vec3 d = p - hinge;
     float reach = max(d.x * side, 0.0);
-    float tip = clamp(reach / 3.6, 0.0, 1.35);
-    d.yz = dmTurn(d.yz, 0.27);
-    n.yz = dmTurn(n.yz, 0.27);
+    float tip = clamp(reach / 4.0, 0.0, 1.35);
+    d.yz = dmTurn(d.yz, 0.16);
+    n.yz = dmTurn(n.yz, 0.16);
     float flutter = sin(dmTime * 21.0 + aAnim.w * 2.3 + p.z * 1.7) * dmWing.w * tip * smoothstep(-0.6, 1.8, p.z);
     float sweep = dmWing.z * (0.45 + 0.65 * tip);
     d.xz = dmTurn(d.xz, sweep * side);
@@ -58,13 +59,24 @@ void dmDeform(inout vec3 p, inout vec3 n) {
     vec3 across = vec3(ct, -back.y * st, -back.z * st);
     vec3 q = along * z + across * p.x + top * (p.y + wave);
     q.xy = dmTurn(q.xy, dmTail.z * 0.5);
-    p = vec3(0.0, 0.24, 2.05) + q;
+    p = vec3(0.0, 0.34, 2.15) + q;
     n = normalize(across * n.x + top * n.y + along * n.z);
     n.xy = dmTurn(n.xy, dmTail.z * 0.5);
+  } else if (aAnim.x > 3.5) {
+    if (aAnim.x < 4.5) {
+      float free = aAnim.y;
+      float wave = sin(dmTime * 8.0 - free * 5.5 + aAnim.w) * free;
+      if (aAnim.z > 0.5) p.x += wave * 0.20;
+      else p += vec3(wave * 0.05, free * free * 0.42 * dmPose.w, wave * 0.10 + free * 0.30 * dmPose.w);
+    }
+    vec2 lean = dmTurn(p.xy - vec2(0.0, 0.8), -dmPose.x * 0.24);
+    p.xy = lean + vec2(0.0, 0.8);
+    n.xy = dmTurn(n.xy, -dmPose.x * 0.24);
+    p.yz = dmTurn(p.yz - vec2(0.8, 0.2), -0.10 - dmPose.w * 0.16) + vec2(0.8, 0.2);
   } else {
-    float lead = max(-1.2 - p.z, 0.0);
-    p.x += dmPose.x * lead * lead * 0.11;
-    p.y += dmPose.y * lead * lead * 0.06;
+    float lead = max(-1.9 - p.z, 0.0);
+    p.x += dmPose.x * lead * lead * 0.10;
+    p.y += dmPose.y * lead * lead * 0.05;
   }
 }
 `;
@@ -91,9 +103,9 @@ export function haloTexture() {
 }
 
 function createMaterials(uniforms) {
-  const { map, normalMap, emissiveMap } = sharedTextures();
+  const { map, normalMap, mask } = sharedTextures();
   const material = new MeshStandardMaterial({
-    map, normalMap, emissiveMap, emissive: 0xffffff, vertexColors: true, side: DoubleSide, metalness: 1, roughness: 1
+    map, normalMap, emissiveMap: mask, emissive: 0xffffff, vertexColors: true, side: DoubleSide, metalness: 1, roughness: 1
   });
   material.normalScale.set(0.8, 0.8);
   material.onBeforeCompile = shader => {
@@ -101,22 +113,20 @@ function createMaterials(uniforms) {
     shader.vertexShader = `attribute vec3 aMat;\nvarying vec3 vMat;\nvarying float vEngine;\n${deform}${shader.vertexShader}`
       .replace('#include <beginnormal_vertex>', 'vec3 dmPosition = position;\nvec3 objectNormal = normal;\ndmDeform(dmPosition, objectNormal);\nvMat = aMat;\nvEngine = step(2.5, aAnim.x);')
       .replace('#include <begin_vertex>', 'vec3 transformed = dmPosition;');
-    shader.fragmentShader = `varying vec3 vMat;\nvarying float vEngine;\nuniform vec3 dmGlow;\nuniform vec4 dmPose;\n${shader.fragmentShader}`
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.5, 0.34, vMat.x) + 0.22 * (0.6 - texture2D(map, vMapUv).g);')
+    shader.fragmentShader = `varying vec3 vMat;\nvarying float vEngine;\nuniform vec4 dmPose;\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', 'vec4 dmMask = texture2D(emissiveMap, vEmissiveMapUv);\ndiffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, dmMask.g);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.70, 0.27, vMat.x) + 0.3 * (0.6 - texture2D(map, vMapUv).g);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.x;')
       .replace('#include <emissivemap_fragment>', `
         vec3 dmView = normalize(vViewPosition);
         float dmFacing = clamp(abs(dot(normal, dmView)), 0.0, 1.0);
-        float dmPhase = dmFacing * 5.2 + dot(normal, vec3(0.7, 1.1, 0.2)) * 1.6;
-        vec3 dmSheen = 0.62 + 0.52 * cos(dmPhase + vec3(0.0, 1.9, 3.7));
-        vec3 dmBase = diffuseColor.rgb;
-        diffuseColor.rgb = mix(dmBase, dmBase * (0.35 + 1.45 * dmSheen) + dmSheen * dmGlow * 0.05, vMat.z * 0.75);
-        float dmLine = texture2D(emissiveMap, vEmissiveMapUv).r;
+        vec3 dmSun = normalize((viewMatrix * vec4(${vec(SUNLIGHT_DIRECTION)}, 0.0)).xyz);
         float dmPower = mix(1.0, dmPose.z, vEngine);
-        totalEmissiveRadiance = dmGlow * dmLine * vMat.y * dmPower;
-        totalEmissiveRadiance += vec3(1.0) * step(3.0, vMat.y) * dmLine * 0.35 * dmPower;
-        float dmRim = pow(1.0 - dmFacing, 3.0);
-        totalEmissiveRadiance += (dmGlow * 0.30 + dmBase * 0.35) * dmRim + dmBase * 0.10;
+        float dmHot = dmMask.r * vMat.y * dmPower;
+        totalEmissiveRadiance = vec3(0.13, 0.58, 0.42) * dmHot + vec3(0.13, 0.10, 0.06) * dmHot * dmFacing * dmFacing;
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.5, 0.95, 0.5) * vMat.z * (0.14 + 0.75 * max(dot(-normal, dmSun), 0.0));
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.62, 0.36) * (0.05 + 0.65 * pow(1.0 - dmFacing, 3.0));
+        diffuseColor.rgb *= 0.55 + 0.45 * dmFacing;
       `);
   };
   material.customProgramCacheKey = () => 'dm-craft';
@@ -135,7 +145,6 @@ function createShield(color) {
   const material = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
     uniforms: { color: { value: color }, time: { value: 0 }, power: { value: 0 } },
     vertexShader: `
       varying vec3 vNormalView;
@@ -166,7 +175,8 @@ function createShield(color) {
         float petal = abs(length(vec2(cell.x * 1.25, cell.y * 0.62)) - 0.52);
         float line = smoothstep(0.055, 0.0, petal);
         float sweep = 0.5 + 0.5 * sin(b * 1.5 - time * 5.0);
-        gl_FragColor = vec4(color * (edge * 0.62 + line * (0.035 + 0.35 * edge + 0.3 * sweep * sweep * edge) + 0.004) * power, 1.0);
+        float shine = edge * 0.9 + line * (0.16 + 0.5 * edge + 0.35 * sweep * sweep);
+        gl_FragColor = vec4(mix(color * 1.3, vec3(1.5, 1.15, 0.6), line * 0.6 + edge * 0.35), clamp(shine * power * 0.62 + 0.05 * power, 0.0, 0.85));
       }
     `
   });
@@ -182,40 +192,52 @@ const damp = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * 
 
 export function createCraft({ slot = 0, quality = 'high' } = {}) {
   const color = new Color(SLOT_COLORS[slot % SLOT_COLORS.length]);
-  const glow = color.clone();
   const uniforms = {
     dmTime: { value: 0 },
-    dmGlow: { value: new Vector3(glow.r, glow.g, glow.b) },
     dmWing: { value: { x: 0, y: 0, z: 0, w: 0 } },
     dmTail: { value: { x: 0.8, y: 0.4, z: 0, w: 0 } },
     dmPose: { value: { x: 0, y: 0, z: 1, w: 0 } }
   };
   const { material, depth } = createMaterials(uniforms);
   const object = new Group();
-  const body = new Mesh(craftGeometry(slot), material);
+  const body = new LOD();
+  const shapes = [0.85, 0.42].map((fineness, i) => {
+    const mesh = new Mesh(craftGeometry(slot, fineness), material);
+    mesh.customDepthMaterial = depth;
+    mesh.frustumCulled = false;
+    mesh.name = `craft-${i}`;
+    body.addLevel(mesh, i * 42);
+    return mesh;
+  });
   body.scale.setScalar(SCALE);
   body.position.z = SHIFT;
-  body.customDepthMaterial = depth;
-  body.receiveShadow = false;
-  body.frustumCulled = false;
-  body.name = 'craft';
-  const flare = new Sprite(new SpriteMaterial({ map: haloTexture(), color: color.clone().multiplyScalar(1.4), blending: AdditiveBlending, depthWrite: false, transparent: true }));
-  flare.position.set(0, -0.28 * SCALE, 2.2 * SCALE + SHIFT);
-  flare.renderOrder = 8;
+  const flareMaterial = new SpriteMaterial({ map: haloTexture(), color: new Color(0.16, 0.52, 0.38), blending: AdditiveBlending, depthWrite: false, transparent: true });
+  const flares = [-1, 1].map(side => {
+    const flare = new Sprite(flareMaterial);
+    flare.position.set(side * POD_OFFSET * SCALE, -0.34 * SCALE, 1.72 * SCALE + SHIFT);
+    flare.renderOrder = 8;
+    return flare;
+  });
   const shield = createShield(color);
-  object.add(body, flare, shield);
+  object.add(body, ...flares, shield);
 
   const muzzles = [-1, 1].map(side => {
     const node = new Object3D();
-    node.position.set(side * 1.22 * SCALE, -0.36 * SCALE, -2.15 * SCALE + SHIFT);
+    node.position.set(side * POD_OFFSET * SCALE, -0.72 * SCALE, -1.85 * SCALE + SHIFT);
     object.add(node);
     return node;
   });
   const engine = new Object3D();
-  engine.position.set(0, -0.28 * SCALE, 2.35 * SCALE + SHIFT);
+  engine.position.set(0, -0.34 * SCALE, 1.75 * SCALE + SHIFT);
   object.add(engine);
 
-  body.castShadow = quality !== 'low';
+  function setQuality(next) {
+    for (const shape of shapes) shape.castShadow = next !== 'low';
+    body.levels[1].distance = next === 'low' ? 24 : 42;
+  }
+
+  setQuality(quality);
+
   const pose = { boost: 0, bank: 0, climb: 0, tuck: 0, shield: 0, speed: 0.5 };
   let time = slot * 1.7;
 
@@ -235,32 +257,32 @@ export function createCraft({ slot = 0, quality = 'high' } = {}) {
       pose.speed = damp(pose.speed, speed / 88, 4, dt);
       pose.shield = damp(pose.shield, guard > 0 ? (guard < 0.8 ? 0.55 + 0.45 * Math.sin(time * 22) : 1) : 0, 9, dt);
       pose.tuck = Math.sin(Math.PI * Math.min(1, Math.abs(roll)));
-      const beat = Math.sin(time * (2.3 + pose.climb * 1.4)) * (0.085 + 0.07 * Math.max(0, pose.climb)) * (1 - 0.65 * pose.boost);
-      const lift = 0.13 + 0.10 * pose.climb + 0.10 * pose.boost + beat - 0.35 * pose.tuck;
-      wings.x = lift - 0.2 * pose.bank;
-      wings.y = lift + 0.2 * pose.bank;
-      wings.z = 0.04 + 0.34 * pose.boost + 0.72 * pose.tuck;
-      wings.w = 0.012 + 0.05 * pose.boost + 0.02 * pose.speed;
-      tail.x = 1.0 + 0.48 * pose.boost - 0.5 * pose.tuck + 0.03 * Math.sin(time * 1.3);
-      tail.y = 0.66 + 0.20 * pose.boost - 0.22 * pose.climb - 0.25 * pose.tuck;
-      tail.z = pose.bank * 0.5;
-      tail.w = 0.6 + pose.boost * 0.8;
+      const beat = Math.sin(time * (2.1 + pose.climb * 1.2)) * (0.05 + 0.05 * Math.max(0, pose.climb)) * (1 - 0.6 * pose.boost);
+      const lift = 0.12 + 0.08 * pose.climb + 0.08 * pose.boost + beat - 0.3 * pose.tuck;
+      wings.x = lift - 0.17 * pose.bank;
+      wings.y = lift + 0.17 * pose.bank;
+      wings.z = 0.02 + 0.20 * pose.boost + 0.6 * pose.tuck;
+      wings.w = 0.010 + 0.035 * pose.boost + 0.012 * pose.speed;
+      tail.x = 0.86 + 0.52 * pose.boost - 0.4 * pose.tuck + 0.03 * Math.sin(time * 1.3);
+      tail.y = 0.36 + 0.16 * pose.boost - 0.16 * pose.climb - 0.2 * pose.tuck;
+      tail.z = pose.bank * 0.45;
+      tail.w = 0.6 + pose.boost * 0.7;
       head.x = pose.bank * 0.75;
       head.y = pose.climb * 0.5 - pose.boost * 0.9 + 0.12 * Math.sin(time * 2.3 + 1);
+      head.w = 0.45 + 0.55 * pose.boost;
       head.z = 0.75 + 0.7 * pose.boost + 0.12 * Math.sin(time * 31);
       uniforms.dmTime.value = time;
-      flare.scale.setScalar(2.1 + 2.3 * pose.boost + 0.18 * Math.sin(time * 27));
+      const size = 1.0 + 1.3 * pose.boost + 0.08 * Math.sin(time * 27);
+      flares.forEach(flare => flare.scale.setScalar(size));
       shield.visible = pose.shield > 0.02;
       shield.material.uniforms.time.value = time;
       shield.material.uniforms.power.value = pose.shield;
     },
-    setQuality(next) {
-      body.castShadow = next !== 'low';
-    },
+    setQuality,
     dispose() {
       material.dispose();
       depth.dispose();
-      flare.material.dispose();
+      flareMaterial.dispose();
       shield.material.dispose();
       object.removeFromParent();
     }

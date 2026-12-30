@@ -6,7 +6,9 @@ export const CELL = {
   star: 4,
   ember: 5,
   mist: 6,
-  flake: 7
+  splinter: 7,
+  petal: 8,
+  bird: 9
 };
 
 export const VERTEX_COMMON = `
@@ -37,7 +39,7 @@ float fogVisibility(float depth) {
 export const ATLAS_UV = `
 vec2 atlasUv(vec2 corner, float cell) {
   vec2 inside = mix(vec2(0.02), vec2(0.98), corner + 0.5);
-  return (vec2(mod(cell, 4.0), floor(cell * 0.25)) + inside) * vec2(0.25, 0.5);
+  return (vec2(mod(cell, 4.0), floor(cell * 0.25)) + inside) * vec2(0.25, 1.0 / 3.0);
 }
 `;
 

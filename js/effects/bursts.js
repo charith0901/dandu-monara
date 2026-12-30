@@ -38,7 +38,8 @@ void main() {
   velocity.y -= aMotion.y * age;
   vec3 center = aOrigin.xyz + aVelocity.xyz * (1.0 - decay) / drag;
   center.y -= 0.5 * aMotion.y * age * age;
-  float isFeather = step(abs(aShape.z - ${CELL.feather}.0), 0.5);
+  float cell = floor(aShape.z);
+  float isFeather = step(abs(cell - ${CELL.feather}.0), 0.5) + step(abs(cell - ${CELL.petal}.0), 0.5);
   center.xz += isFeather * age * 0.9 * vec2(sin(age * 3.1 + aMotion.z), cos(age * 2.6 + aMotion.z * 1.7));
   float size = mix(aShape.x, aShape.y, 1.0 - (1.0 - life) * (1.0 - life));
   vec4 view = viewMatrix * vec4(center, 1.0);
@@ -57,27 +58,30 @@ void main() {
   }
   view.xy += across * corner.x * size + vec2(-across.y, across.x) * corner.y * along;
   gl_Position = projectionMatrix * view;
-  vUv = atlasUv(position.xy, aShape.z);
+  vUv = atlasUv(position.xy, cell);
   vColor = aColor;
   vGround = 1.0;
-  vFade = smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.35, 1.0, life))
-    * smoothstep(1.0, 5.0 + size * 0.35, depth) * fogVisibility(depth);
+  vFade = (1.0 - 2.0 * fract(aShape.z)) * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.35, 1.0, life))
+    * smoothstep(1.0, 5.0 + size * 1.5, depth) * fogVisibility(depth);
 }
 `;
 
 export const KINDS = {
-  flash: { cell: CELL.glow, life: [0.16, 0.2], size: [2.5, 7], glow: 2.6 },
-  muzzle: { cell: CELL.star, life: [0.07, 0.1], size: [1.2, 2.4], glow: 2 },
-  star: { cell: CELL.star, life: [0.16, 0.22], size: [8, 3.5], glow: 3 },
-  ring: { cell: CELL.ring, life: [0.5, 0.55], size: [2, 26], glow: 0.9 },
-  halo: { cell: CELL.ring, life: [0.42, 0.48], size: [1.5, 9], glow: 0.75 },
-  spark: { cell: CELL.ember, life: [0.25, 0.65], size: [0.34, 0.08], glow: 3.4, drag: 2.6, gravity: 11, stretch: 0.035 },
-  ember: { cell: CELL.ember, life: [0.3, 0.7], size: [0.26, 0.06], glow: 2.6, drag: 1.8, gravity: -1 },
-  feather: { cell: CELL.feather, life: [1.1, 2.1], size: [1.7, 1.45], glow: 1.15, drag: 2.7, gravity: 2.1, spin: 3.2, solid: 0.8 },
-  flake: { cell: CELL.flake, life: [0.6, 1.2], size: [0.75, 0.5], glow: 1.5, drag: 1.4, gravity: 13, spin: 9, solid: 0.7 },
-  fire: { cell: CELL.smoke, life: [0.35, 0.75], size: [2.6, 6.5], glow: 0.95, drag: 3.4, gravity: -3, spin: 1.2, solid: 0.45 },
-  smoke: { cell: CELL.smoke, life: [1, 1.7], size: [3.5, 10], glow: 1, drag: 2.6, gravity: -2.2, spin: 0.6, solid: 1 },
-  mote: { cell: CELL.glow, life: [0.5, 1], size: [0.9, 0.2], glow: 1.9, drag: 2.2, gravity: -5 }
+  flash: { cell: CELL.glow, life: [0.14, 0.18], size: [3, 8], glow: 2.6, solid: 0.55 },
+  muzzle: { cell: CELL.star, life: [0.07, 0.1], size: [1.3, 2.6], glow: 2.2, solid: 0.5 },
+  star: { cell: CELL.star, life: [0.14, 0.2], size: [7, 3], glow: 2.4, solid: 0.5 },
+  ring: { cell: CELL.ring, life: [0.55, 0.65], size: [3, 27], glow: 0.9, solid: 0.9, strength: 0.55 },
+  halo: { cell: CELL.ring, life: [0.42, 0.48], size: [1.5, 9], glow: 1.1, solid: 0.75 },
+  spark: { cell: CELL.ember, life: [0.25, 0.65], size: [0.34, 0.1], glow: 2.2, drag: 2.6, gravity: 11, stretch: 0.035, solid: 0.8 },
+  ember: { cell: CELL.ember, life: [0.4, 0.9], size: [0.26, 0.08], glow: 2, drag: 1.8, gravity: -1.5, solid: 0.8 },
+  feather: { cell: CELL.feather, life: [1.2, 2.3], size: [1.8, 1.55], glow: 1, drag: 2.7, gravity: 2.1, spin: 3.2, solid: 1 },
+  splinter: { cell: CELL.splinter, life: [0.7, 1.4], size: [1.35, 1.2], glow: 1, drag: 1.2, gravity: 15, spin: 11, solid: 1 },
+  plank: { cell: CELL.splinter, life: [1, 1.8], size: [3.4, 3.1], glow: 1, drag: 0.9, gravity: 14, spin: 6, solid: 1 },
+  petal: { cell: CELL.petal, life: [0.8, 1.5], size: [0.8, 0.65], glow: 1, drag: 2.4, gravity: 2.4, spin: 5, solid: 1 },
+  fire: { cell: CELL.smoke, life: [0.35, 0.8], size: [2.6, 6.5], glow: 1.25, drag: 3.4, gravity: -3, spin: 1.2, solid: 0.85 },
+  smoke: { cell: CELL.smoke, life: [1.2, 2.2], size: [3, 10], glow: 1, drag: 2.4, gravity: -2.4, spin: 0.5, solid: 1 },
+  puff: { cell: CELL.smoke, life: [0.5, 0.9], size: [0.7, 2.4], glow: 1, drag: 2.2, gravity: -1.6, spin: 0.8, solid: 1, strength: 0.4 },
+  mote: { cell: CELL.glow, life: [0.5, 1], size: [0.9, 0.2], glow: 1.7, drag: 2.2, gravity: -5, solid: 0.6 }
 };
 
 export function createBursts(clock, atlas, quality) {
@@ -121,7 +125,7 @@ export function createBursts(clock, atlas, quality) {
     data[o + 11] = 1 - (kind.solid || 0);
     data[o + 12] = kind.size[0] * scale;
     data[o + 13] = kind.size[1] * scale;
-    data[o + 14] = kind.cell;
+    data[o + 14] = kind.cell + (1 - (kind.strength ?? 1)) * 0.5;
     data[o + 15] = kind.stretch || 0;
     data[o + 16] = kind.drag || 0;
     data[o + 17] = kind.gravity || 0;

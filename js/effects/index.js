@@ -14,15 +14,18 @@ export function createEffects(scene, { quality = 'medium', waterfalls = [], fire
   const clock = { value: 0 };
   const atlas = createAtlas();
   const slotColors = SLOT_COLORS.map((hex) => toLinear(THREE, hex));
-  const gold = toLinear(THREE, 0xffb648);
-  const ivory = toLinear(THREE, 0xffecc8);
-  const orange = toLinear(THREE, 0xff6a1c);
-  const soot = toLinear(THREE, 0x2a3440);
-  const plumage = [toLinear(THREE, 0x12c9b4), toLinear(THREE, 0x2f7dff), toLinear(THREE, 0x3ee07a)];
+  const gold = toLinear(THREE, 0xffc04a);
+  const ivory = toLinear(THREE, 0xfff0d0);
+  const orange = toLinear(THREE, 0xff5a14);
+  const ember = toLinear(THREE, 0xe63a0c);
+  const umber = toLinear(THREE, 0x4a2c1c);
+  const haze = toLinear(THREE, 0xb98a62);
+  const timber = [toLinear(THREE, 0x8a4a22), toLinear(THREE, 0x5c2c14), toLinear(THREE, 0xb8743a)];
+  const plumage = [toLinear(THREE, 0x0f9c93), toLinear(THREE, 0x1f57b8), toLinear(THREE, 0x2f9a56)];
   const pickupColors = {
-    shield: toLinear(THREE, 0x4fd8ff),
-    triple: toLinear(THREE, 0xff7a3c),
-    speed: toLinear(THREE, 0xc8ff4a)
+    shield: toLinear(THREE, 0x2f9fc0),
+    triple: toLinear(THREE, 0xd8431c),
+    speed: toLinear(THREE, 0x8fae1e)
   };
 
   const ambient = createAmbient(clock, atlas, quality, waterfalls, fireflyZones);
@@ -67,7 +70,7 @@ export function createEffects(scene, { quality = 'medium', waterfalls = [], fire
       if (push > 0.3 && Math.random() < emberBudget) {
         bursts.emit(KINDS.ember, p[0], p[1], p[2],
           (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7,
-          Math.random() < 0.5 ? gold : colorOf(slot));
+          Math.random() < 0.5 ? gold : orange);
       }
     },
     stopTrail(id) {
@@ -77,37 +80,41 @@ export function createEffects(scene, { quality = 'medium', waterfalls = [], fire
       const fx = -2 * (q[0] * q[2] + q[3] * q[1]);
       const fy = -2 * (q[1] * q[2] - q[3] * q[0]);
       const fz = -(1 - 2 * (q[0] * q[0] + q[1] * q[1]));
-      const color = colorOf(slot);
-      bursts.emit(KINDS.muzzle, p[0], p[1], p[2], fx * 55, fy * 55, fz * 55, color);
+      bursts.emit(KINDS.puff, p[0], p[1], p[2], fx * 38, fy * 38 + 2, fz * 38, haze, 0.8);
+      bursts.emit(KINDS.muzzle, p[0], p[1], p[2], fx * 48, fy * 48, fz * 48, gold);
       const count = amount(p, 3);
       for (let i = 0; i < count; i++) {
-        const pace = 65 + Math.random() * 35;
+        const pace = 60 + Math.random() * 32;
         bursts.emit(KINDS.spark, p[0], p[1], p[2],
           fx * pace + (Math.random() - 0.5) * 16, fy * pace + (Math.random() - 0.5) * 16, fz * pace + (Math.random() - 0.5) * 16,
-          color, 0.7);
+          i % 2 ? orange : colorOf(slot), 0.8);
       }
     },
     sparks(p, slot) {
       const color = colorOf(slot);
-      bursts.emit(KINDS.star, p[0], p[1], p[2], 0, 0, 0, ivory, 0.7);
-      scatter(KINDS.spark, p, amount(p, 16), 14, 42, 3, (i) => (i % 3 ? gold : ivory));
-      scatter(KINDS.feather, p, amount(p, 9), 7, 19, 4, (i) => (i % 3 ? plumage[i % 2] : color));
+      scatter(KINDS.puff, p, amount(p, 3), 3, 9, 2, () => haze, 2.2);
+      bursts.emit(KINDS.star, p[0], p[1], p[2], 0, 0, 0, gold, 0.9);
+      scatter(KINDS.spark, p, amount(p, 12), 14, 40, 3, (i) => (i % 3 ? orange : gold), 1.5);
+      scatter(KINDS.splinter, p, amount(p, 11), 9, 27, 6, (i) => timber[i % 3], 1.3);
+      scatter(KINDS.feather, p, amount(p, 7), 6, 17, 4, (i) => (i % 2 ? plumage[i % 3] : color), 1.3);
     },
     explosion(p, slot) {
       const color = colorOf(slot);
-      bursts.emit(KINDS.flash, p[0], p[1], p[2], 0, 0, 0, ivory, 1.8);
-      bursts.emit(KINDS.ring, p[0], p[1], p[2], 0, 0, 0, color);
-      scatter(KINDS.smoke, p, amount(p, 8), 5, 15, 2, () => soot, 1, 0.12);
-      scatter(KINDS.fire, p, amount(p, 11), 5, 19, 2, (i) => (i % 3 ? orange : gold));
-      scatter(KINDS.spark, p, amount(p, 30), 24, 75, 6, (i) => (i % 2 ? gold : orange), 1.6);
-      scatter(KINDS.flake, p, amount(p, 12), 12, 32, 9, () => gold);
-      scatter(KINDS.feather, p, amount(p, 22), 9, 34, 6, (i) => (i % 4 ? plumage[i % 3] : color), 1.25);
+      scatter(KINDS.smoke, p, amount(p, 11), 5, 17, 3, () => umber, 1, 0.1);
+      scatter(KINDS.fire, p, amount(p, 12), 5, 18, 2, (i) => (i % 3 ? orange : i % 2 ? ember : gold));
+      bursts.emit(KINDS.flash, p[0], p[1], p[2], 0, 0, 0, gold, 1.5);
+      bursts.emit(KINDS.ring, p[0], p[1], p[2], 0, 0, 0, ivory);
+      scatter(KINDS.spark, p, amount(p, 22), 24, 70, 6, (i) => (i % 2 ? orange : gold), 1.5);
+      scatter(KINDS.splinter, p, amount(p, 18), 12, 40, 9, (i) => timber[i % 3], 1.2);
+      scatter(KINDS.plank, p, amount(p, 6), 9, 24, 10, (i) => timber[i % 2]);
+      scatter(KINDS.feather, p, amount(p, 20), 9, 32, 6, (i) => (i % 3 ? plumage[i % 3] : color), 1.25);
     },
     pickup(p, type) {
       const color = pickupColors[type] || ivory;
       bursts.emit(KINDS.halo, p[0], p[1], p[2], 0, 0, 0, color);
-      bursts.emit(KINDS.halo, p[0], p[1], p[2], 0, 0, 0, color, 0.6, 0.1);
-      scatter(KINDS.mote, p, amount(p, 18), 4, 15, 3, (i) => (i % 4 ? color : ivory));
+      bursts.emit(KINDS.halo, p[0], p[1], p[2], 0, 0, 0, ivory, 0.6, 0.1);
+      scatter(KINDS.mote, p, amount(p, 10), 4, 15, 3, (i) => (i % 3 ? color : gold));
+      scatter(KINDS.petal, p, amount(p, 14), 6, 17, 4, (i) => (i % 2 ? color : ivory));
     },
     update(dt, time, camera) {
       clock.value += Math.min(dt, 0.1);

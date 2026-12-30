@@ -12,7 +12,8 @@ void main() {
   float alpha = texel.r * vFade * clamp(vGround, 0.0, 1.0);
   if (alpha < 0.003) discard;
   float peak = max(vColor.r, max(vColor.g, vColor.b));
-  gl_FragColor = vec4(mix(vColor.rgb, vec3(1.0, 0.86, 0.58) * peak, texel.g * 0.75), 1.0);
+  vec3 tint = vColor.rgb * (0.5 + texel.b);
+  gl_FragColor = vec4(mix(tint, vec3(1.0, 0.86, 0.58) * peak, texel.g * 0.75), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb * alpha, alpha * (1.0 - vColor.a));

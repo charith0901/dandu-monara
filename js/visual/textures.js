@@ -107,10 +107,10 @@ export function createRockTextures() {
       const chip = b.height;
       const groove = smoothstep(0, 0.2, b.edge);
       const grit = tileNoise(u * 128, v * 128, 128, 91);
-      const h = block * 0.46 + chip * 0.16 + mass * 0.34 + grit * 0.045 - (1 - seam) * 0.1 - (1 - groove) * 0.035;
+      const h = block * 0.40 + chip * 0.13 + mass * 0.52 + grit * 0.05 - (1 - seam) * 0.025 - (1 - groove) * 0.012;
       const i = y * size + x;
       heights[i] = h;
-      const shade = (0.22 + 0.62 * h + 0.16 * mass) * (0.72 + 0.28 * seam) * (0.88 + 0.12 * groove);
+      const shade = (0.24 + 0.42 * h + 0.36 * mass) * (0.92 + 0.08 * seam) * (0.96 + 0.04 * groove);
       const warm = tileFbm(u * 3, v * 3, 3, 61, 3);
       color[i * 4] = Math.max(0, Math.min(255, 255 * shade * (0.86 + 0.24 * warm)));
       color[i * 4 + 1] = Math.max(0, Math.min(255, 255 * shade * 0.97));
@@ -121,6 +121,45 @@ export function createRockTextures() {
   return {
     map: dataTexture(color, size, SRGBColorSpace),
     normalMap: dataTexture(normalsFromHeight(heights, size, 9), size, NoColorSpace)
+  };
+}
+
+export function createStoneTextures() {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+  const color = new Uint8Array(size * size * 4);
+  const random = createRandom(19);
+  const rows = 8;
+  const tones = Array.from({ length: rows * 8 }, () => random());
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      const wobble = (tileFbm(u * 8, v * 8, 8, 7, 3) - 0.5) * 0.012;
+      const rowPlace = (v + wobble) * rows;
+      const row = ((Math.floor(rowPlace) % rows) + rows) % rows;
+      const columnPlace = (u + wobble) * 4 + (row % 2) * 0.5;
+      const column = ((Math.floor(columnPlace) % 4) + 4) % 4;
+      const fy = rowPlace - Math.floor(rowPlace);
+      const fx = columnPlace - Math.floor(columnPlace);
+      const joint = Math.min(Math.min(fx, 1 - fx) * 2, Math.min(fy, 1 - fy));
+      const mortar = smoothstep(0.02, 0.1, joint);
+      const mass = tileFbm(u * 8, v * 8, 8, 23, 4);
+      const pits = tileFbm(u * 32, v * 32, 32, 47, 2);
+      const tone = tones[row * 8 + column];
+      const h = mortar * 0.5 + mass * 0.4 + pits * 0.18;
+      const shade = 0.34 + 0.26 * mass + 0.16 * tone + 0.12 * pits - (1 - mortar) * 0.2;
+      const i = y * size + x;
+      heights[i] = h;
+      color[i * 4] = 255 * Math.min(1, shade * 1.03);
+      color[i * 4 + 1] = 255 * Math.min(1, shade * 0.96);
+      color[i * 4 + 2] = 255 * Math.min(1, shade * 0.85);
+      color[i * 4 + 3] = 255 * mass;
+    }
+  }
+  return {
+    map: dataTexture(color, size, SRGBColorSpace),
+    normalMap: dataTexture(normalsFromHeight(heights, size, 5), size, NoColorSpace)
   };
 }
 
@@ -305,135 +344,142 @@ export function createLeafTexture() {
   return texture;
 }
 
-function drawBlade(g, glow, s, random) {
-  g.fillStyle = '#8f9a9a';
-  g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 230; i++) {
-    const y = s * 1.18 - (i / 230) * s * 1.18;
-    for (const side of [-1, 1]) {
-      g.strokeStyle = `hsla(${170 + random() * 30}, 10%, ${36 + random() * 52}%, 0.72)`;
-      g.lineWidth = 1.6 + random() * 2.4;
-      g.beginPath();
-      g.moveTo(s / 2, y);
-      g.quadraticCurveTo(s / 2 + side * s * 0.24, y - s * 0.06, s / 2 + side * s * 0.52, y - s * 0.23);
-      g.stroke();
-    }
-  }
-  const edge = g.createLinearGradient(0, 0, s, 0);
-  edge.addColorStop(0, 'rgba(0,14,24,0.85)');
-  edge.addColorStop(0.17, 'rgba(0,14,24,0.1)');
-  edge.addColorStop(0.83, 'rgba(0,14,24,0.1)');
-  edge.addColorStop(1, 'rgba(0,14,24,0.85)');
-  g.fillStyle = edge;
-  g.fillRect(0, 0, s, s);
-  const root = g.createLinearGradient(0, s, 0, 0);
-  root.addColorStop(0, 'rgba(0,10,20,0.7)');
-  root.addColorStop(0.4, 'rgba(0,10,20,0)');
-  root.addColorStop(0.82, 'rgba(255,255,255,0)');
-  root.addColorStop(1, 'rgba(255,255,255,0.5)');
-  g.fillStyle = root;
-  g.fillRect(0, 0, s, s);
-  g.fillStyle = '#fbf3d8';
-  g.fillRect(s / 2 - 7, 0, 14, s);
-  glow.fillStyle = 'rgba(255,255,255,0.8)';
-  glow.fillRect(s / 2 - 5, 0, 10, s * 0.72);
-  const tip = glow.createLinearGradient(0, 0, 0, s * 0.14);
-  tip.addColorStop(0, 'rgba(255,255,255,0.75)');
-  tip.addColorStop(1, 'rgba(255,255,255,0)');
-  glow.fillStyle = tip;
-  glow.fillRect(0, 0, s, s * 0.14);
-}
-
-function drawEye(g, glow, s, random) {
-  g.fillStyle = '#24745c';
-  g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 240; i++) {
-    const y = s * 1.2 - (i / 240) * s * 1.2;
-    for (const side of [-1, 1]) {
-      const gold = random();
-      g.strokeStyle = gold > 0.6 ? `hsla(${44 + random() * 30}, 62%, ${38 + random() * 26}%, 0.7)` : `hsla(${155 + random() * 26}, 66%, ${22 + random() * 28}%, 0.75)`;
-      g.lineWidth = 1.5 + random() * 2.6;
-      g.beginPath();
-      g.moveTo(s / 2, y);
-      g.quadraticCurveTo(s / 2 + side * s * 0.2, y - s * 0.05, s / 2 + side * s * 0.52, y - s * 0.2);
-      g.stroke();
-    }
-  }
-  g.fillStyle = '#e9cf83';
-  g.fillRect(s / 2 - 8, s * 0.32, 16, s * 0.68);
-  const cx = s / 2;
-  const cy = s * 0.21;
-  const rings = [
-    [0.46, 0.185, '#6b4a12'], [0.42, 0.168, '#d9a63a'], [0.36, 0.146, '#1d7f4d'],
-    [0.31, 0.128, '#f0c65a'], [0.265, 0.108, '#19c9c0'], [0.2, 0.08, '#1450c8']
-  ];
-  for (const [rx, ry, color] of rings) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.ellipse(cx, cy, s * rx, s * ry, 0, 0, TAU);
-    g.fill();
-  }
-  g.fillStyle = '#0c0a3a';
-  g.beginPath();
-  g.ellipse(cx, cy + s * 0.022, s * 0.135, s * 0.05, 0, 0, TAU);
-  g.fill();
-  glow.strokeStyle = 'rgba(255,255,255,1)';
-  glow.lineWidth = 15;
-  glow.beginPath();
-  glow.ellipse(cx, cy, s * 0.232, s * 0.094, 0, 0, TAU);
-  glow.stroke();
-  glow.strokeStyle = 'rgba(255,255,255,0.42)';
-  glow.lineWidth = 9;
-  glow.beginPath();
-  glow.ellipse(cx, cy, s * 0.4, s * 0.16, 0, 0, TAU);
-  glow.stroke();
-  glow.fillStyle = 'rgba(255,255,255,0.55)';
-  glow.fillRect(s / 2 - 5, s * 0.36, 10, s * 0.6);
-}
-
-function drawScales(g, glow, s) {
-  g.fillStyle = '#26393d';
-  g.fillRect(0, 0, s, s);
-  const columns = 12;
-  const rows = 16;
-  const w = s / columns;
-  const h = s / rows;
-  for (let row = -1; row <= rows + 1; row++) {
-    for (let column = -1; column <= columns; column++) {
-      const x = (column + (row % 2 ? 0.5 : 0) + 0.5) * w;
-      const y = row * h;
-      const gradient = g.createRadialGradient(x, y - h * 0.2, 0, x, y, h * 1.25);
-      gradient.addColorStop(0, '#5d6f70');
-      gradient.addColorStop(0.62, '#a9b8b4');
-      gradient.addColorStop(0.86, '#f4f7ea');
-      gradient.addColorStop(1, '#2a3a40');
-      g.fillStyle = gradient;
-      g.beginPath();
-      g.ellipse(x, y, w * 0.56, h * 1.2, 0, 0, Math.PI);
-      g.fill();
-      g.strokeStyle = 'rgba(8,20,28,0.75)';
-      g.lineWidth = 2;
-      g.stroke();
-    }
-  }
-}
-
-function drawGold(g, glow, s, random) {
-  g.fillStyle = '#d9d3c4';
-  g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 900; i++) {
+function stains(g, s, random, count, dark, light) {
+  for (let i = 0; i < count; i++) {
     const x = random() * s;
     const y = random() * s;
-    const r = 3 + random() * 26;
+    const r = 6 + random() * 46;
     const patch = g.createRadialGradient(x, y, 0, x, y, r);
-    const dark = random() > 0.55;
-    patch.addColorStop(0, dark ? 'rgba(74,62,44,0.24)' : 'rgba(255,250,232,0.22)');
-    patch.addColorStop(1, 'rgba(128,120,100,0)');
+    patch.addColorStop(0, random() > 0.5 ? dark : light);
+    patch.addColorStop(1, 'rgba(128,96,64,0)');
     g.fillStyle = patch;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
+}
+
+function drawHide(g, mask, s, random) {
+  g.fillStyle = '#d9cdb8';
+  g.fillRect(0, 0, s, s);
+  stains(g, s, random, 260, 'rgba(96,62,36,0.20)', 'rgba(255,250,232,0.20)');
+  for (let i = 0; i < 420; i++) {
+    const x = random() * s;
+    g.strokeStyle = random() > 0.5 ? 'rgba(255,248,226,0.16)' : 'rgba(80,46,26,0.16)';
+    g.lineWidth = 0.8 + random() * 2;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.bezierCurveTo(x + 14 * (random() - 0.5), s * 0.3, x + 14 * (random() - 0.5), s * 0.7, x + 8 * (random() - 0.5), s);
+    g.stroke();
+  }
+  for (const y of [0.08, 0.30, 0.52, 0.74]) {
+    g.strokeStyle = 'rgba(66,34,18,0.55)';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, y * s);
+    g.lineTo(s, y * s);
+    g.stroke();
+    g.lineWidth = 2.5;
+    for (let i = 0; i < 40; i++) {
+      g.beginPath();
+      g.moveTo((i + 0.2) * (s / 40), y * s - 7);
+      g.lineTo((i + 0.7) * (s / 40), y * s + 7);
+      g.stroke();
+    }
+  }
+  mask.fillStyle = 'rgb(0,255,0)';
+  mask.fillRect(0, 0, s, s);
+}
+
+function drawPanel(g, mask, s, random) {
+  g.fillStyle = '#e8dcc4';
+  g.fillRect(0, 0, s, s);
+  mask.fillStyle = 'rgb(0,255,0)';
+  mask.fillRect(0, 0, s, s);
+  for (let i = 0; i < 150; i++) {
+    const y = s * 1.25 - (i / 150) * s * 1.25;
+    for (const side of [-1, 1]) {
+      g.strokeStyle = random() > 0.45 ? `rgba(70,40,24,${0.18 + random() * 0.25})` : 'rgba(255,252,238,0.38)';
+      g.lineWidth = 1.6 + random() * 3;
+      g.beginPath();
+      g.moveTo(s / 2, y);
+      g.quadraticCurveTo(s / 2 + side * s * 0.2, y - s * 0.05, s / 2 + side * s * 0.52, y - s * 0.22);
+      g.stroke();
+    }
+  }
+  stains(g, s, random, 90, 'rgba(90,54,32,0.20)', 'rgba(255,248,226,0.18)');
+  const cx = s / 2;
+  const cy = s * 0.21;
+  const rings = [
+    [0.44, 0.176, '#4a2210'], [0.41, 0.164, '#e0a13c'], [0.345, 0.139, '#5a2a12'], [0.32, 0.129, '#f0c878'],
+    [0.255, 0.103, '#0f6f6c'], [0.185, 0.075, '#142a5c']
+  ];
+  for (const [rx, ry, color] of rings) {
+    for (const [target, fill] of [[g, color], [mask, '#000']]) {
+      target.fillStyle = fill;
+      target.beginPath();
+      target.ellipse(cx, cy, s * rx, s * ry, 0, 0, TAU);
+      target.fill();
+    }
+  }
+  g.fillStyle = '#f3d78e';
+  g.beginPath();
+  g.ellipse(cx, cy + s * 0.026, s * 0.055, s * 0.022, 0, 0, TAU);
+  g.fill();
+  for (const [target, fill] of [[g, '#5b2c14'], [mask, '#000']]) {
+    target.fillStyle = fill;
+    target.fillRect(cx - 11, s * 0.37, 22, s * 0.63);
+  }
+  g.fillStyle = '#a8662e';
+  g.fillRect(cx - 7, s * 0.37, 6, s * 0.63);
+}
+
+function drawWood(g, mask, s, random) {
+  const planks = 8;
+  const w = s / planks;
+  for (let k = 0; k < planks; k++) {
+    const tone = 0.72 + random() * 0.42;
+    g.fillStyle = `rgb(${196 * tone},${166 * tone},${138 * tone})`;
+    g.fillRect(k * w, 0, w, s);
+    for (let i = 0; i < 46; i++) {
+      const x = k * w + random() * w;
+      g.strokeStyle = random() > 0.35 ? `rgba(58,24,10,${0.14 + random() * 0.3})` : 'rgba(255,226,180,0.22)';
+      g.lineWidth = 0.7 + random() * 2.2;
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.bezierCurveTo(x + 9 * (random() - 0.5), s * 0.3, x + 9 * (random() - 0.5), s * 0.7, x + 5 * (random() - 0.5), s);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(28,10,4,0.92)';
+    g.fillRect(k * w - 2.5, 0, 5, s);
+    g.fillStyle = 'rgba(255,214,160,0.35)';
+    g.fillRect(k * w + 3, 0, 2.5, s);
+    const joint = random() * s;
+    g.fillStyle = 'rgba(28,10,4,0.85)';
+    g.fillRect(k * w, joint, w, 4);
+    for (let i = 0; i < 8; i++) {
+      for (const x of [0.2, 0.8]) {
+        g.fillStyle = 'rgba(30,14,8,0.9)';
+        g.beginPath();
+        g.arc(k * w + x * w, (i + 0.5) * (s / 8), 4.4, 0, TAU);
+        g.fill();
+        g.fillStyle = 'rgba(255,206,130,0.9)';
+        g.beginPath();
+        g.arc(k * w + x * w - 1, (i + 0.5) * (s / 8) - 1, 2.2, 0, TAU);
+        g.fill();
+      }
+    }
+  }
+  stains(g, s, random, 120, 'rgba(50,20,8,0.22)', 'rgba(255,210,150,0.12)');
+  mask.fillStyle = 'rgb(0,255,0)';
+  mask.fillRect(0, 0, s, s);
+}
+
+function drawGold(g, mask, s, random) {
+  g.fillStyle = '#d9d0bd';
+  g.fillRect(0, 0, s, s);
+  stains(g, s, random, 420, 'rgba(70,58,40,0.24)', 'rgba(255,248,228,0.22)');
+  stains(g, s, random, 40, 'rgba(70,130,104,0.34)', 'rgba(70,130,104,0.2)');
   for (let i = 0; i < 260; i++) {
-    g.strokeStyle = random() > 0.5 ? 'rgba(255,255,244,0.4)' : 'rgba(44,34,24,0.35)';
+    g.strokeStyle = random() > 0.5 ? 'rgba(255,255,244,0.4)' : 'rgba(44,30,20,0.35)';
     g.lineWidth = 0.6 + random();
     const x = random() * s;
     const y = random() * s;
@@ -444,7 +490,7 @@ function drawGold(g, glow, s, random) {
     g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
     g.stroke();
   }
-  g.strokeStyle = 'rgba(44,30,14,0.8)';
+  g.strokeStyle = 'rgba(44,26,14,0.8)';
   g.lineWidth = 5;
   for (let i = 1; i < 4; i++) {
     const y = (i / 4) * s;
@@ -458,8 +504,10 @@ function drawGold(g, glow, s, random) {
       g.stroke();
     }
   }
-  glow.fillStyle = '#fff';
-  glow.fillRect(s * 0.9, s * 0.9, s * 0.1, s * 0.1);
+  mask.fillStyle = 'rgb(0,255,0)';
+  mask.fillRect(0, 0, s, s);
+  mask.fillStyle = 'rgb(255,255,0)';
+  mask.fillRect(s * 0.9, s * 0.9, s * 0.1, s * 0.1);
 }
 
 export function createCraftTextures() {
@@ -468,7 +516,7 @@ export function createCraftTextures() {
   const random = createRandom(31);
   const color = makeCanvas(size, '#808080');
   const light = makeCanvas(size, '#000');
-  const cells = [[0, 0, drawBlade], [half, 0, drawEye], [0, half, drawScales], [half, half, drawGold]];
+  const cells = [[0, 0, drawHide], [half, 0, drawPanel], [0, half, drawWood], [half, half, drawGold]];
   for (const [x, y, draw] of cells) {
     for (const g of [color.context, light.context]) {
       g.save();
@@ -494,7 +542,7 @@ export function createCraftTextures() {
   normalMap.wrapS = normalMap.wrapT = ClampToEdgeWrapping;
   return {
     map: canvasTexture(color.canvas, SRGBColorSpace),
-    emissiveMap: canvasTexture(light.canvas, NoColorSpace),
+    mask: canvasTexture(light.canvas, NoColorSpace),
     normalMap
   };
 }

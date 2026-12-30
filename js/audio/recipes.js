@@ -70,6 +70,17 @@ const sum = (...parts) => (rate) => {
   };
 };
 
+const crack = (pitch, decay) => (rate) => {
+  const noise = createNoise(Math.round(pitch));
+  const grain = createFilter(rate);
+  const body = createOscillator(rate);
+  const split = createOscillator(rate);
+  return (t) => {
+    const fibres = grain(noise(), pitch * 4.5, 1.6).band * Math.exp(-t / (decay * 0.5));
+    return fibres * 1.6 + (body(pitch) + 0.6 * split(pitch * 2.37)) * envelope(t, 0.001, decay);
+  };
+};
+
 const LOW_DRUM = skin({ from: 150, to: 68, bend: 0.035, decay: 0.19, slap: 0.7, tone: 900 });
 const HIGH_DRUM = skin({ from: 340, to: 215, bend: 0.02, decay: 0.09, slap: 1.4, tone: 2300 });
 const RIM_DRUM = skin({ from: 900, to: 640, bend: 0.008, decay: 0.03, slap: 1.6, tone: 3600 });
@@ -87,8 +98,9 @@ const RECIPES = {
     };
   }],
   hit: [0.32, 0.7, sum(
-    [bell([[1180, 1, 0.06], [1873, 0.7, 0.05], [2790, 0.4, 0.035]]), 0.8],
-    [whoosh(0.1, 900, 3800, 0.08), 1.3]
+    [crack(620, 0.03), 0.9],
+    [crack(910, 0.02), 0.6, 0.045],
+    [bell([[1180, 1, 0.05], [1873, 0.6, 0.04]]), 0.3]
   )],
   hurt: [0.45, 0.85, (rate) => {
     const body = createOscillator(rate);
@@ -101,7 +113,7 @@ const RECIPES = {
       return Math.tanh(2.2 * (thump + alarm + filter(noise(), sweep(2600, 320, t / 0.3), 0.9).low * 0.8 * Math.exp(-t / 0.08)));
     };
   }],
-  explosion: [1.9, 0.92, (rate) => {
+  explosion: [1.9, 0.92, sum([(rate) => {
     const boom = createOscillator(rate);
     const noise = createNoise(71);
     const grit = createNoise(103);
@@ -116,7 +128,7 @@ const RECIPES = {
       const debris = spit(noise() * crackle, 2600, 1.2).band * envelope(t, 0.12, 0.5) * 0.8;
       return Math.tanh(1.7 * (sub + blast * 1.3 + debris));
     };
-  }],
+  }, 1], [crack(480, 0.035), 0.4, 0.03], [crack(700, 0.03), 0.4, 0.14], [crack(390, 0.045), 0.42, 0.27], [crack(830, 0.025), 0.3, 0.46])],
   pickup: [0.75, 0.6, chimes([587.3, 784, 1174.7], 0.07, 0.15)],
   shield: [0.95, 0.55, (rate) => {
     const tones = [392, 588, 784, 1176].map((frequency, i) => ({ frequency, i, tone: createOscillator(rate) }));

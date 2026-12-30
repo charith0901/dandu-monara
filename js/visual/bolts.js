@@ -4,7 +4,7 @@ import { readPoint } from './stage.js';
 
 export function createBolts(scene, max) {
   const geometry = new OctahedronGeometry(1, 1);
-  geometry.scale(0.17, 0.17, 2.7);
+  geometry.scale(0.2, 0.2, 2.9);
   const mesh = new InstancedMesh(geometry, new MeshBasicMaterial({ color: 0xffffff }), max);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.frustumCulled = false;

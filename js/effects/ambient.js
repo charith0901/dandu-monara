@@ -6,10 +6,13 @@ import { createQuadMaterial, createQuadMesh } from './quads.js';
 const STRIDE = 16;
 const SHARE = { low: 0.3, medium: 0.6, high: 1 };
 const PER_FALL = { mist: 16, spray: 36 };
-const PER_ZONE = 40;
+const PER_ZONE = { dust: 26, petal: 12, bird: 5 };
 const MIST = 0;
 const SPRAY = 1;
-const FIREFLY = 2;
+const DUST = 2;
+const PETAL = 3;
+const BIRD = 4;
+const BLOSSOMS = [[0.95, 0.88, 0.72], [0.9, 0.42, 0.4], [0.93, 0.74, 0.34]];
 
 const ATTRIBUTES = [
   ['aBase', 4, 0],
@@ -33,13 +36,14 @@ void main() {
   float kind = aLoop.x;
   float seed = aLoop.y;
   float cycle = fract(uTime * aLoop.z + seed);
-  float reach = kind > 1.5 ? 170.0 : 300.0;
+  float reach = kind < 1.5 ? 300.0 : kind < 3.5 ? 150.0 : 380.0;
   vec3 center = aBase.xyz;
   float size = aBase.w;
   float alpha = aTint.a;
   float cell = ${CELL.mist}.0;
   float solid = 1.0;
   float angle = seed * 40.0;
+  vec2 squash = vec2(1.0);
   if (kind < 0.5) {
     center += aDrift.xyz * cycle;
     size *= 0.55 + 0.75 * cycle;
@@ -49,15 +53,32 @@ void main() {
     center += aDrift.xyz * vec3(cycle, cycle * cycle, cycle);
     alpha *= smoothstep(0.0, 0.1, cycle) * (1.0 - smoothstep(0.8, 1.0, cycle));
     cell = ${CELL.glow}.0;
-    solid = 0.3;
+    solid = 0.8;
     angle = 0.0;
-  } else {
+    squash.y = 3.2;
+  } else if (kind < 2.5) {
     float t = uTime * aLoop.w + seed * 80.0;
     center += aDrift.xyz * vec3(sin(t) + 0.4 * sin(t * 2.3), 0.6 * sin(t * 1.4 + seed * 9.0), cos(t * 0.8) + 0.4 * cos(t * 1.9));
-    float blink = 0.5 + 0.5 * sin(uTime * (1.3 + seed * 1.6) + seed * 60.0);
-    alpha *= 0.06 + blink * blink * blink;
-    cell = ${CELL.glow}.0;
-    solid = 0.0;
+    alpha *= 0.35 + 0.65 * abs(sin(uTime * (0.7 + seed) + seed * 60.0));
+    cell = ${CELL.ember}.0;
+    solid = 0.55;
+  } else if (kind < 3.5) {
+    float t = uTime * aLoop.w + seed * 80.0;
+    center += aDrift.xyz * (cycle - 0.5) + vec3(sin(t * 1.7), 0.3 * sin(t * 3.1), cos(t * 1.3)) * 1.1;
+    alpha *= smoothstep(0.0, 0.12, cycle) * (1.0 - smoothstep(0.86, 1.0, cycle));
+    cell = ${CELL.petal}.0;
+    angle += sin(t * 2.0) * 1.4;
+    squash.x = 0.25 + 0.75 * abs(cos(t * 2.6));
+  } else {
+    float t = uTime * aLoop.z + seed * 6.2832;
+    center += vec3(cos(t), 0.0, sin(t)) * aDrift.x;
+    center.y += sin(t * 2.0 + seed * 20.0) * aDrift.y;
+    vec3 heading = (viewMatrix * vec4(-sin(t), 0.0, cos(t), 0.0)).xyz * sign(aLoop.z);
+    float beat = uTime * aLoop.w + seed * 50.0;
+    float glide = smoothstep(-0.2, 0.5, sin(uTime * 0.5 + seed * 30.0));
+    cell = ${CELL.bird}.0;
+    squash = vec2(mix(0.45, 1.0, abs(heading.z)), mix(0.65, 0.35 + 1.05 * sin(beat), glide));
+    angle = -heading.x * 0.35;
   }
   vec4 view = viewMatrix * vec4(center, 1.0);
   float depth = -view.z;
@@ -65,15 +86,14 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  if (kind > 0.5) {
-    float least = depth * 0.0055;
+  if (kind > 0.5 && kind < 2.5) {
+    float least = depth * 0.0045;
     alpha *= min(1.0, size / least);
     size = max(size, least);
   }
-  float height = kind > 0.5 && kind < 1.5 ? size * 3.2 : size;
   float s = sin(angle);
   float c = cos(angle);
-  vec2 corner = position.xy * vec2(size, height);
+  vec2 corner = position.xy * squash * size;
   vec2 turned = vec2(corner.x * c - corner.y * s, corner.x * s + corner.y * c);
   float worldY = center.y + turned.y * viewMatrix[1][1];
   view.xy += turned;
@@ -81,7 +101,7 @@ void main() {
   vUv = atlasUv(position.xy, cell);
   vColor = vec4(aTint.rgb, 1.0 - solid);
   vGround = kind < 0.5 ? worldY / 3.0 : 1.0;
-  float clearance = kind < 0.5 ? 34.0 : 5.0;
+  float clearance = kind < 0.5 ? 34.0 : kind < 2.5 ? 5.0 : 9.0;
   vFade = alpha * smoothstep(kind < 0.5 ? 8.0 : 1.0, clearance, depth)
     * (1.0 - smoothstep(reach * 0.75, reach, depth)) * fogVisibility(depth);
 }
@@ -114,7 +134,7 @@ function addFall(items, fall, random) {
       values: [
         x + tx * across + nx * 1.5, y + size * 0.25 + random() * 3, z + tz * across + nz * 1.5, size,
         nx * push + tx * slide, 2.5 + random() * 8, nz * push + tz * slide, 0,
-        0.3, 0.52, 0.6, 0.22,
+        0.98, 0.84, 0.68, 0.5,
         MIST, random(), 0.09 + random() * 0.08, 0
       ]
     });
@@ -128,7 +148,7 @@ function addFall(items, fall, random) {
       values: [
         x + tx * across + nx, y + fall.height, z + tz * across + nz, 0.18 + random() * 0.2,
         nx * push, -fall.height, nz * push, 0,
-        0.75, 1.15, 1.3, 0.6,
+        1.0, 0.93, 0.82, 0.7,
         SPRAY, random(), (0.85 + random() * 0.3) / fallSeconds, 0
       ]
     });
@@ -136,21 +156,42 @@ function addFall(items, fall, random) {
 }
 
 function addZone(items, p, random) {
-  for (let i = 0; i < PER_ZONE; i++) {
+  const scatter = (count, build) => {
+    for (let i = 0; i < count; i++) items.push({ rank: (i + random()) / count, values: build(i) });
+  };
+  const around = (radius, base, spread) => {
     const angle = random() * Math.PI * 2;
-    const radius = 16 * Math.sqrt(random());
-    const warm = random() < 0.7;
+    const distance = radius * Math.sqrt(random());
+    return [p[0] + Math.cos(angle) * distance, Math.max(1.5, base + (random() - 0.4) * spread), p[2] + Math.sin(angle) * distance];
+  };
+  scatter(PER_ZONE.dust, () => {
     const wander = 1.2 + random() * 2.4;
-    items.push({
-      rank: (i + random()) / PER_ZONE,
-      values: [
-        p[0] + Math.cos(angle) * radius, Math.max(1, p[1] + (random() - 0.4) * 9), p[2] + Math.sin(angle) * radius, 0.55 + random() * 0.4,
-        wander, wander, wander, 0,
-        warm ? 5.2 : 1.4, warm ? 4.6 : 5.6, warm ? 0.9 : 2.4, 1,
-        FIREFLY, random(), 0, 0.25 + random() * 0.45
-      ]
-    });
-  }
+    return [
+      ...around(18, p[1] + 3, 16), 0.22 + random() * 0.2,
+      wander, wander, wander, 0,
+      1.5, 1.02, 0.36, 0.9,
+      DUST, random(), 0, 0.25 + random() * 0.45
+    ];
+  });
+  scatter(PER_ZONE.petal, () => {
+    const blossom = BLOSSOMS[Math.floor(random() * BLOSSOMS.length)];
+    return [
+      ...around(17, p[1] + 8, 12), 0.8 + random() * 0.45,
+      (random() - 0.5) * 14, -14 - random() * 8, (random() - 0.5) * 14, 0,
+      ...blossom, 1,
+      PETAL, random(), 0.05 + random() * 0.04, 0.5 + random() * 0.6
+    ];
+  });
+  const spot = locate(p[0], p[2]);
+  const nest = pointOnPath(spot.angle, spot.lateral * 0.35, 0);
+  const way = random() < 0.5 ? -1 : 1;
+  const egret = random() < 0.4;
+  scatter(PER_ZONE.bird, () => [
+    nest.x + (random() - 0.5) * 12, 58 + random() * 34, nest.z + (random() - 0.5) * 12, 4.6 + random() * 2,
+    11 + random() * 13, 1.5 + random() * 2, 0, 0,
+    ...(egret ? [0.92, 0.86, 0.74] : [0.09, 0.045, 0.025]), 1,
+    BIRD, random(), way * (0.35 + random() * 0.2), 9 + random() * 5
+  ]);
 }
 
 export function createAmbient(clock, atlas, quality, waterfalls, fireflyZones) {

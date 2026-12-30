@@ -60,14 +60,19 @@ function guideAhead(craft, input, yaw, dt) {
   const dz = -Math.cos(yaw);
   const reach = craft.speed * LOOK_AHEAD;
   const limit = GUIDE_RATE * yielding(craft, input) * dt;
+  let nearest = Infinity;
+  let away = 0;
   for (const { p, r } of obstacles) {
     const ox = p[0] - craft.p[0];
     const oz = p[2] - craft.p[2];
     const along = ox * dx + oz * dz;
-    if (along < 0 || along > reach + r || Math.abs(p[1] - craft.p[1]) > r + CRAFT_RADIUS) continue;
+    if (along < 0 || along > reach + r || along >= nearest || Math.abs(p[1] - craft.p[1]) > r + CRAFT_RADIUS) continue;
     const aside = oz * dx - ox * dz;
-    if (Math.abs(aside) < r + CRAFT_RADIUS + 1) return yaw + (aside >= 0 ? limit : -limit);
+    if (Math.abs(aside) >= r + CRAFT_RADIUS + 1) continue;
+    nearest = along;
+    away = aside >= 0 ? limit : -limit;
   }
+  if (away !== 0) return yaw + away;
   const ahead = locate(craft.p[0] + dx * reach, craft.p[2] + dz * reach);
   if (ahead.clearance >= AHEAD_MARGIN) return yaw;
   const { tangent } = pointOnPath(ahead.angle);

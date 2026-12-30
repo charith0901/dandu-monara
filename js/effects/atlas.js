@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const CELL_SIZE = 128;
 const COLUMNS = 4;
-const ROWS = 2;
+const ROWS = 3;
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
@@ -49,7 +49,9 @@ function feather(x, y) {
 
 function smoke(x, y, r) {
   const n = cloud(x * 2.6 + 7, y * 2.6 + 3);
-  return [clamp(smooth(1, 0.1, r + (n - 0.5) * 0.9) * (0.35 + n)) * smooth(1, 0.72, r), 0];
+  const light = cloud(x * 2.6 + 6.6, y * 2.6 + 2.5) - n;
+  const body = smooth(0.92, 0.45, r + (n - 0.5) * 1.1);
+  return [body * smooth(1, 0.78, r), 0, clamp(0.5 + light * 1.6 + (n - 0.5) * 0.9 + y * 0.16)];
 }
 
 function ring(x, y, r) {
@@ -75,12 +77,31 @@ function mist(x, y, r) {
   return [smooth(1, 0, r) * (0.45 + 0.75 * n), 0];
 }
 
-function flake(x, y) {
-  const d = Math.abs(x) * 2.1 + Math.abs(y) * 1.1;
-  return [smooth(1, 0.86, d), smooth(0.05, 0.0, Math.abs(x + y * 0.12)) * smooth(1, 0.8, d)];
+function splinter(x, y) {
+  const ragged = 0.13 * valueNoise(x * 22 + 5, 3);
+  const width = 0.24 * (1 - 0.55 * Math.abs(y)) + 0.05 * valueNoise(y * 9, 11);
+  const shape = smooth(width, width - 0.05, Math.abs(x)) * smooth(0.95 - ragged, 0.86 - ragged, Math.abs(y));
+  return [shape, 0, clamp(0.3 + 0.5 * valueNoise(x * 26, y * 2.2) + x * 0.8)];
 }
 
-const PAINTERS = [glow, feather, smoke, ring, star, ember, mist, flake];
+function petal(x, y) {
+  const along = (y + 0.9) / 1.8;
+  if (along <= 0 || along >= 1) return [0, 0];
+  const width = 0.58 * Math.pow(Math.sin(Math.PI * Math.pow(along, 1.35)), 0.7);
+  const shape = smooth(width, width - 0.09, Math.abs(x)) * smooth(0, 0.06, along) * smooth(1, 0.95, along);
+  return [shape, 0.9 * smooth(0.5, 0, along), 0.5 + 0.12 * Math.sin(x * 9)];
+}
+
+function bird(x, y) {
+  const reach = Math.abs(x);
+  const spine = 0.42 * Math.pow(reach, 0.75) - 0.32 * reach * reach - 0.05;
+  const thickness = 0.13 * Math.pow(Math.max(0, 1 - reach / 0.95), 0.6) + 0.012;
+  const wing = smooth(thickness, thickness * 0.45, Math.abs(y - spine)) * smooth(0.95, 0.88, reach);
+  const body = smooth(0.13, 0.08, Math.hypot(x, (y + 0.05) * 0.8));
+  return [clamp(Math.max(wing, body)), 0, 0.5];
+}
+
+const PAINTERS = [glow, feather, smoke, ring, star, ember, mist, splinter, petal, bird];
 
 export function createAtlas() {
   const width = CELL_SIZE * COLUMNS;
@@ -93,10 +114,11 @@ export function createAtlas() {
       for (let i = 0; i < CELL_SIZE; i++) {
         const x = ((i + 0.5) / CELL_SIZE) * 2 - 1;
         const y = ((j + 0.5) / CELL_SIZE) * 2 - 1;
-        const [shape, heat] = paint(x, y, Math.hypot(x, y));
+        const [shape, heat, shade = 0.5] = paint(x, y, Math.hypot(x, y));
         const index = ((top + j) * width + left + i) * 4;
         data[index] = Math.round(clamp(shape) * 255);
         data[index + 1] = Math.round(clamp(heat) * 255);
+        data[index + 2] = Math.round(clamp(shade) * 255);
         data[index + 3] = 255;
       }
     }

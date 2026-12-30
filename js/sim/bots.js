@@ -19,7 +19,7 @@ export function createBot() {
   let dodgeCheck = 0;
   let time = between(0, 100);
   let lane = between(-22, 22);
-  let height = between(28, 70);
+  let height = between(26, 62);
 
   function chooseTarget(self, crafts) {
     let lowest = Infinity;
@@ -33,7 +33,7 @@ export function createBot() {
     }
     retarget = between(2.5, 4.5);
     lane = between(-22, 22);
-    height = between(25, 80);
+    height = between(24, 66);
   }
 
   function followCanyon(place, sense) {

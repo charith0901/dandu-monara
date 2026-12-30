@@ -1,12 +1,13 @@
 import {
-  AdditiveBlending, Color, ConeGeometry, ExtrudeGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  AdditiveBlending, CircleGeometry, Color, ConeGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Shape, Sprite, SpriteMaterial, TorusGeometry, Vector3
 } from 'three';
 import { GeometryBuilder, place } from './builder.js';
 import { haloTexture } from './craft.js';
 
-const COLORS = { shield: 0x3fc8ff, triple: 0xff9a2e, speed: 0x8dff4a };
+const COLORS = { shield: 0x4fd6ff, triple: 0xff5a3c, speed: 0xc8f24a };
 const cache = {};
+const disc = new CircleGeometry(2.42, 32).translate(0, 0, -0.35);
 
 function polygon(points) {
   const shape = new Shape();
@@ -60,19 +61,20 @@ export function createPickup(type) {
   const color = new Color(COLORS[type] ?? COLORS.shield);
   const object = new Group();
   const ring = new Mesh(frame, new MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.3, emissive: color, emissiveIntensity: 0.28 }));
-  const badge = new Mesh(icon, new MeshBasicMaterial({ color: color.clone().multiplyScalar(1.5) }));
+  const badge = new Mesh(icon, new MeshBasicMaterial({ color: color.clone().multiplyScalar(1.35) }));
+  const plate = new Mesh(disc, new MeshBasicMaterial({ color: 0x2a0f08, side: DoubleSide }));
   const flare = new Sprite(new SpriteMaterial({ map: haloTexture(), color: color.clone().multiplyScalar(0.45), blending: AdditiveBlending, depthWrite: false, transparent: true }));
   flare.scale.setScalar(9);
   const spin = new Matrix4();
   const spot = new Vector3();
   let angle = 0;
-  ring.onBeforeRender = badge.onBeforeRender = function faceCamera(renderer, scene, camera) {
+  ring.onBeforeRender = badge.onBeforeRender = plate.onBeforeRender = function faceCamera(renderer, scene, camera) {
     spot.setFromMatrixPosition(object.matrixWorld);
     this.matrixWorld.copy(camera.matrixWorld).setPosition(spot);
     if (this === ring) this.matrixWorld.multiply(spin.makeRotationZ(angle));
-    else this.matrixWorld.multiply(spin.makeRotationY(Math.sin(angle * 2.2) * 0.45));
+    else if (this === badge) this.matrixWorld.multiply(spin.makeRotationY(Math.sin(angle * 2.2) * 0.45));
   };
-  object.add(ring, badge, flare);
+  object.add(ring, plate, badge, flare);
   return {
     object,
     update(dt, time) {
@@ -81,7 +83,7 @@ export function createPickup(type) {
       flare.scale.setScalar(9 * pulse);
     },
     dispose() {
-      [ring, badge, flare].forEach(item => item.material.dispose());
+      [ring, plate, badge, flare].forEach(item => item.material.dispose());
       object.removeFromParent();
     }
   };

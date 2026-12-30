@@ -4,9 +4,9 @@ import {
 } from 'three';
 import { halfWidth, pointOnPath } from '../shared/canyon.js';
 import { GeometryBuilder, place } from './builder.js';
-import { createRandom, noise3 } from './noise.js';
-import { FALLS, GUARDIANS, ISLANDS, TEMPLES, GEARS } from './layout.js';
-import { CHUNKS, bankHeight, chunkOf, rimHeight, wallPoint } from './terrain.js';
+import { createRandom } from './noise.js';
+import { DAGOBAS, FALLS, HALLS, LIONS, PILLARS, TEMPLES, WHEELS } from './layout.js';
+import { arcTo, bankHeight, CHUNKS, chunkOf, hillPoint, paddyAmount, rimHeight, wallPoint } from './terrain.js';
 
 const TAU = Math.PI * 2;
 const DENSITY = { low: 0.42, medium: 0.72, high: 1 };
@@ -17,17 +17,15 @@ const CELL = {
   bark: [0.52, 0.02, 0.19, 0.46],
   vine: [0.77, 0.005, 0.22, 0.49]
 };
-const REACH = { broad: 400, palm: 400, vines: 260, bracket: 270, fern: 190, bloom: 215, lotus: 200 };
-const REACH_SCALE = { low: 0.72, medium: 0.88, high: 1 };
+const REACH = { broad: 330, coconut: 330, palmyra: 330, shrub: 210, fern: 170, flower: 200, vines: 190, lotus: 170, rice: 150 };
+const REACH_SCALE = { low: 0.7, medium: 0.88, high: 1 };
 const none = new Color(0, 0, 0);
 const up = new Vector3(0, 1, 0);
 
-const PALETTES = [
-  [0x19f0d0, 0x2aa8ff, 0x7dffb0],
-  [0xb05cff, 0x3fd8ff, 0xff5fc8],
-  [0x35ffc2, 0xffb03a, 0x2fc4ff],
-  [0xff5a9e, 0x8a7bff, 0x2ff0e0]
-].map(list => list.map(hex => new Color(hex)));
+const BLOSSOM = [0xff6f8f, 0xffd24a, 0xfff2dc, 0xf0452c].map(hex => new Color(hex));
+const FRUIT = [0xf08a1c, 0xd8b23a].map(hex => new Color(hex));
+const LILY = [0xe8a7d8, 0x9a7cf0, 0xfff0f4].map(hex => new Color(hex));
+const MARK = new Color(0.001, 0, 0);
 
 function barkUv(source) {
   const uv = source.attributes.uv;
@@ -79,24 +77,20 @@ function limb(builder, from, to, r0, r1, sides, color, glow = none) {
 
 function buildBroadTree(random) {
   const b = new GeometryBuilder();
-  const bark = new Color(0.42, 0.44, 0.42);
-  const leaf = new Color(0.34, 0.6, 0.4);
-  const points = [new Vector3(0, -1, 0), new Vector3(0.5, 3.6, 0.3), new Vector3(-0.3, 7.4, 0.7), new Vector3(0.4, 10.4, 0)];
-  const radii = [1.0, 0.56, 0.44, 0.26];
-  for (let i = 0; i < 3; i++) limb(b, points[i], points[i + 1], radii[i], radii[i + 1], 6, bark);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.4;
-    limb(b, new Vector3(Math.cos(a) * 2, -1, Math.sin(a) * 2), new Vector3(Math.cos(a) * 0.3, 2.1, Math.sin(a) * 0.3), 0.32, 0.18, 4, bark);
-  }
+  const bark = new Color(0.62, 0.50, 0.40);
+  const leaf = new Color(0.50, 0.66, 0.26);
+  const points = [new Vector3(0, -1, 0), new Vector3(0.5, 3.4, 0.3), new Vector3(-0.3, 6.4, 0.7)];
+  const radii = [1.0, 0.6, 0.42];
+  for (let i = 0; i < 2; i++) limb(b, points[i], points[i + 1], radii[i], radii[i + 1], 6, bark);
   const crowns = [
-    [new Vector3(0.4, 11.4, 0), 4.6, 7],
-    [new Vector3(3.3, 9.2, 1.4), 3.6, 5],
-    [new Vector3(-3.2, 8.7, -0.8), 3.7, 5],
-    [new Vector3(-0.4, 8.8, 3.4), 3.3, 4],
-    [new Vector3(0.7, 9.4, -3.3), 3.4, 4]
+    [new Vector3(0.4, 9.6, 0), 4.6, 6],
+    [new Vector3(3.8, 7.9, 1.4), 3.5, 4],
+    [new Vector3(-3.8, 7.7, -0.8), 3.6, 4],
+    [new Vector3(-0.4, 7.6, 3.8), 3.3, 4],
+    [new Vector3(0.7, 8.0, -3.8), 3.4, 4]
   ];
   for (const [centre, radius, count] of crowns) {
-    limb(b, points[2], centre, 0.24, 0.1, 4, bark);
+    limb(b, points[2], centre, 0.26, 0.1, 4, bark);
     const soft = centre.clone();
     soft.y -= radius * 0.8;
     for (let i = 0; i < count; i++) {
@@ -104,125 +98,132 @@ function buildBroadTree(random) {
       const tilt = i % 3 === 0 ? 0.95 : 0.22 + random() * 0.4;
       const along = new Vector3(Math.cos(a) * Math.cos(tilt), Math.sin(tilt), Math.sin(a) * Math.cos(tilt));
       const across = new Vector3(-Math.sin(a), (random() - 0.5) * 0.6, Math.cos(a));
-      const origin = centre.clone().addScaledVector(along, -radius * 0.72);
-      const lit = new Color(0.03, 0.03, 0.03);
-      card(b, origin, along, across, radius * 1.9, radius * 1.7, 'cluster', { bend: 0.45, segments: 2, color: leaf, glow: lit, tipGlow: new Color(0.1, 0.1, 0.1), soft });
+      card(b, centre.clone().addScaledVector(along, -radius * 0.72), along, across, radius * 1.9, radius * 1.7, 'cluster', { bend: 0.45, segments: 2, color: leaf, soft });
     }
-  }
-  for (let i = 0; i < 7; i++) {
-    const a = random() * TAU;
-    const r = 2 + random() * 3.4;
-    b.add(barkUv(new OctahedronGeometry(0.17)), place(Math.cos(a) * r, 6.2 + random() * 2.2, Math.sin(a) * r, 0, 0, 0, 1, 1.7, 1), { glow: new Color(2.4, 2.4, 2.4) });
   }
   return b.build();
 }
 
-function buildPalm(random) {
+function buildCoconut(random) {
   const b = new GeometryBuilder();
-  const bark = new Color(0.4, 0.4, 0.36);
-  const leaf = new Color(0.34, 0.66, 0.44);
-  const points = [new Vector3(0, -1, 0), new Vector3(0.9, 4, 0), new Vector3(1.4, 8.4, 0.2), new Vector3(1.3, 12, 0.4)];
-  for (let i = 0; i < 3; i++) limb(b, points[i], points[i + 1], 0.46 - i * 0.09, 0.37 - i * 0.09, 6, bark);
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * TAU + random() * 0.3;
-    const rise = 0.3 + (i % 3) * 0.32;
-    const along = new Vector3(Math.cos(a), rise, Math.sin(a));
-    const across = new Vector3(-Math.sin(a), 0, Math.cos(a));
-    card(b, points[3], along, across, 6 + random() * 1.4, 2.7, 'frond', {
-      bend: 1.35, segments: 4, color: leaf, glow: new Color(0.025, 0.025, 0.025), tipGlow: new Color(0.2, 0.2, 0.2)
+  const bark = new Color(0.82, 0.68, 0.54);
+  const leaf = new Color(0.56, 0.74, 0.26);
+  const points = [new Vector3(0, -1, 0), new Vector3(1.0, 3.4, 0), new Vector3(1.7, 8.2, 0.2), new Vector3(1.8, 13.4, 0.4)];
+  for (let i = 0; i < 3; i++) limb(b, points[i], points[i + 1], 0.42 - i * 0.08, 0.34 - i * 0.07, 6, bark);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU + random() * 0.3;
+    const rise = [0.95, 0.35, -0.05][i % 3];
+    card(b, points[3], new Vector3(Math.cos(a), rise, Math.sin(a)), new Vector3(-Math.sin(a), 0, Math.cos(a)), 5.6 + random() * 1.2, 2.3, 'frond', {
+      bend: 1.55, segments: 4, color: leaf
     });
   }
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU;
-    b.add(barkUv(new SphereGeometry(0.27, 6, 4)), place(1.3 + Math.cos(a) * 0.6, 11.3, 0.4 + Math.sin(a) * 0.6), { glow: new Color(1.8, 1.8, 1.8) });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU;
+    b.add(barkUv(new SphereGeometry(0.34, 6, 5)), place(1.8 + Math.cos(a) * 0.55, 12.8 - (i % 2) * 0.35, 0.4 + Math.sin(a) * 0.55), { color: new Color(1.6, 1.6, 1.6), glow: MARK });
+  }
+  return b.build();
+}
+
+function buildPalmyra(random) {
+  const b = new GeometryBuilder();
+  const bark = new Color(0.46, 0.38, 0.32);
+  const leaf = new Color(0.46, 0.60, 0.30);
+  limb(b, new Vector3(0, -1, 0), new Vector3(0.2, 6, 0), 0.52, 0.42, 7, bark);
+  limb(b, new Vector3(0.2, 6, 0), new Vector3(0.1, 12.6, 0), 0.42, 0.36, 7, bark);
+  const top = new Vector3(0.1, 13, 0);
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.39996;
+    const e = 1.35 - (i / 16) * 2.0;
+    const along = new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
+    const across = new Vector3(-Math.sin(a), 0.3 * (random() - 0.5), Math.cos(a));
+    card(b, top.clone().addScaledVector(along, 0.8), along, across, 2.7, 3.1, 'fern', { bend: 0.35, segments: 1, color: leaf });
+  }
+  return b.build();
+}
+
+function buildShrub(random) {
+  const b = new GeometryBuilder();
+  const leaf = new Color(0.44, 0.60, 0.22);
+  const soft = new Vector3(0, -0.8, 0);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + random() * 0.5;
+    const tilt = i % 2 ? 1.0 : 0.35;
+    const along = new Vector3(Math.cos(a) * Math.cos(tilt), Math.sin(tilt), Math.sin(a) * Math.cos(tilt));
+    card(b, new Vector3(0, 0.5, 0), along, new Vector3(-Math.sin(a), 0, Math.cos(a)), 2.4, 2.8, 'cluster', { bend: 0.5, segments: 1, color: leaf, soft });
   }
   return b.build();
 }
 
 function buildFern(random) {
   const b = new GeometryBuilder();
-  const leaf = new Color(0.3, 0.62, 0.44);
+  const leaf = new Color(0.46, 0.64, 0.22);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU + random() * 0.4;
-    const along = new Vector3(Math.cos(a) * 0.85, 1, Math.sin(a) * 0.85);
-    card(b, new Vector3(0, -0.2, 0), along, new Vector3(-Math.sin(a), 0, Math.cos(a)), 3.1, 2.9, i % 2 ? 'fern' : 'frond', {
-      bend: 1.0, segments: 2, color: leaf, glow: new Color(0.02, 0.02, 0.02), tipGlow: new Color(0.16, 0.16, 0.16)
-    });
+    card(b, new Vector3(0, -0.2, 0), new Vector3(Math.cos(a) * 0.85, 1, Math.sin(a) * 0.85), new Vector3(-Math.sin(a), 0, Math.cos(a)), 3.0, 2.7, i % 2 ? 'fern' : 'frond', { bend: 1.0, segments: 2, color: leaf });
   }
   return b.build();
 }
 
-function buildBloom(random) {
+function buildFlower(random) {
   const b = new GeometryBuilder();
-  const stem = new Color(0.3, 0.5, 0.44);
-  const petal = new Color(0.55, 0.75, 0.8);
-  const heads = [[0, 3.6, 0, 0.62], [1.1, 2.5, 0.5, 0.46], [-0.8, 2.1, 0.9, 0.42], [-0.3, 1.6, -1.1, 0.36]];
-  for (const [x, y, z, r] of heads) {
-    limb(b, new Vector3(x * 0.2, -0.3, z * 0.2), new Vector3(x, y, z), 0.1, 0.05, 4, stem, new Color(0.05, 0.05, 0.05));
-    b.add(barkUv(new SphereGeometry(r * 0.62, 7, 5)), place(x, y + r * 0.4, z, 0, 0, 0, 1, 1.35, 1), { glow: new Color(2.3, 2.3, 2.3) });
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * TAU + random();
-      const along = new Vector3(Math.cos(a) * 0.9, 1, Math.sin(a) * 0.9);
-      card(b, new Vector3(x, y, z), along, new Vector3(-Math.sin(a), 0, Math.cos(a)), r * 2.5, r * 1.1, 'bark', {
-        bend: 0.8, segments: 2, color: petal, glow: new Color(0.5, 0.5, 0.5), tipGlow: new Color(0.16, 0.16, 0.16)
-      });
-    }
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.5;
-    card(b, new Vector3(0, -0.3, 0), new Vector3(Math.cos(a), 0.6, Math.sin(a)), new Vector3(-Math.sin(a), 0, Math.cos(a)), 2.3, 1.7, 'fern', {
-      bend: 0.8, segments: 2, color: new Color(0.45, 0.85, 0.7), glow: new Color(0.08, 0.08, 0.08)
-    });
-  }
-  return b.build();
-}
-
-function buildBracket(random) {
-  const b = new GeometryBuilder();
-  const cap = new Color(0.5, 0.62, 0.66);
+  const leaf = new Color(0.44, 0.62, 0.24);
+  const soft = new Vector3(0, -0.6, 0);
   for (let i = 0; i < 6; i++) {
-    const r = 1.9 - i * 0.22 + random() * 0.3;
-    const x = (random() - 0.5) * 4.4;
-    const y = (i - 2.5) * 1.15;
-    b.add(barkUv(new SphereGeometry(r, 9, 3, 0, TAU, 0, Math.PI / 2)), place(x, y, 0.1, 0.1, random() * 3, 0, 1, 0.38, 1), { color: cap, glow: new Color(0.1, 0.1, 0.1) });
-    b.add(barkUv(new CylinderGeometry(r * 0.98, r * 0.3, 0.34, 9, 1, true)), place(x, y - 0.13, 0.1), { color: cap, glow: new Color(1.5, 1.5, 1.5) });
+    const a = (i / 6) * TAU + random() * 0.5;
+    const tilt = i % 2 ? 1.05 : 0.4;
+    const along = new Vector3(Math.cos(a) * Math.cos(tilt), Math.sin(tilt), Math.sin(a) * Math.cos(tilt));
+    card(b, new Vector3(0, 0.6, 0), along, new Vector3(-Math.sin(a), 0, Math.cos(a)), 2.2, 2.4, 'cluster', { bend: 0.4, segments: 1, color: leaf, soft });
+  }
+  for (let i = 0; i < 15; i++) {
+    const a = random() * TAU;
+    const e = random() * 1.4;
+    const r = 2.0 + random() * 0.4;
+    const x = Math.cos(a) * Math.cos(e) * r;
+    const y = 0.7 + Math.sin(e) * r;
+    const z = Math.sin(a) * Math.cos(e) * r;
+    b.add(barkUv(new OctahedronGeometry(0.24)), place(x, y, z, a, e, 0, 1.25, 0.6, 1.25), { color: new Color(2.1, 2.1, 2.1), glow: MARK });
   }
   return b.build();
 }
 
 function buildVines(random) {
   const b = new GeometryBuilder();
-  const leaf = new Color(0.3, 0.6, 0.4);
+  const leaf = new Color(0.44, 0.60, 0.24);
   for (let i = 0; i < 7; i++) {
-    const x = (i - 3) * 1.15 + (random() - 0.5) * 0.5;
-    const z = random() * 1.1;
-    const length = 7 + random() * 8;
-    card(b, new Vector3(x, 0, z), new Vector3(0, -1, 0.02), new Vector3(1, 0, (random() - 0.5) * 0.9), length, 1.5, 'vine', {
-      segments: 2, color: leaf, glow: new Color(0.02, 0.02, 0.02), tipGlow: new Color(0.13, 0.13, 0.13)
-    });
-    for (let k = 0; k < 2; k++) {
-      b.add(barkUv(new OctahedronGeometry(0.15)), place(x, -length * (0.55 + k * 0.42), z + 0.1, 0, 0, 0, 1, 1.9, 1), { glow: new Color(2.4, 2.4, 2.4) });
-    }
+    const x = (i - 3) * 1.05 + (random() - 0.5) * 0.5;
+    card(b, new Vector3(x, 0, random() * 1.1), new Vector3(0, -1, 0.02), new Vector3(1, 0, (random() - 0.5) * 0.9), 5 + random() * 7, 1.6, 'vine', { segments: 2, color: leaf });
   }
   return b.build();
 }
 
 function buildLotus() {
   const b = new GeometryBuilder();
-  const petal = new Color(0.8, 0.8, 0.85);
-  for (const [count, tilt, length, y] of [[8, 0.35, 1.9, 0.12], [6, 0.95, 1.6, 0.2]]) {
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * TAU + tilt;
-      const along = new Vector3(Math.cos(a), tilt, Math.sin(a));
-      card(b, new Vector3(0, y, 0), along, new Vector3(-Math.sin(a), 0, Math.cos(a)), length, 0.75, 'bark', {
-        bend: -0.7, segments: 2, color: petal, glow: new Color(0.65, 0.65, 0.65), tipGlow: new Color(0.25, 0.25, 0.25)
-      });
+  for (const [x, z, s] of [[0, 0, 1], [2.9, 1.1, 0.8]]) {
+    for (const [count, tilt, length, y] of [[7, 0.4, 1.0, 0.25], [5, 1.0, 0.85, 0.3]]) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * TAU + tilt;
+        card(b, new Vector3(x, y, z), new Vector3(Math.cos(a), tilt, Math.sin(a)), new Vector3(-Math.sin(a), 0, Math.cos(a)), length * s, 0.5 * s, 'bark', {
+          bend: -0.7, segments: 2, color: new Color(1.9, 1.9, 1.9), glow: MARK
+        });
+      }
     }
   }
-  b.add(barkUv(new SphereGeometry(0.4, 7, 5)), place(0, 0.55, 0), { glow: new Color(2.6, 2.6, 2.6) });
-  for (let i = 0; i < 3; i++) {
-    const a = i * 2.2;
-    b.add(barkUv(new CylinderGeometry(1.5, 1.5, 0.06, 9)), place(Math.cos(a) * 2.8, 0.1, Math.sin(a) * 2.8), { color: new Color(0.14, 0.4, 0.28), glow: new Color(0.05, 0.05, 0.05) });
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.15;
+    const r = 1.9 + (i % 3) * 0.9;
+    b.add(barkUv(new CylinderGeometry(0.95, 0.95, 0.06, 8)), place(Math.cos(a) * r, 0.08, Math.sin(a) * r), { color: new Color(0.30, 0.52, 0.16) });
+  }
+  return b.build();
+}
+
+function buildRice(random) {
+  const b = new GeometryBuilder();
+  const leaf = new Color(0.78, 0.92, 0.26);
+  for (let i = 0; i < 9; i++) {
+    const x = ((i % 3) - 1) * 1.7 + random() * 0.6;
+    const z = (Math.floor(i / 3) - 1) * 1.7 + random() * 0.6;
+    const a = random() * TAU;
+    card(b, new Vector3(x, -0.1, z), new Vector3((random() - 0.5) * 0.3, 1, 0), new Vector3(Math.cos(a), 0, Math.sin(a)), 1.5, 1.9, 'fern', { color: leaf });
   }
   return b.build();
 }
@@ -235,16 +236,23 @@ function near(list, angle, side, metres) {
   });
 }
 
-export function plantFlora(material, field) {
+function nearSpot(angle, side, away) {
+  return DAGOBAS.some(item => item.side === side && Math.hypot(arcTo(angle, item.angle), away - item.away) < item.radius * 1.7)
+    || HALLS.some(item => item.side === side && Math.hypot(arcTo(angle, item.angle), away - item.away) < 13);
+}
+
+export function plantFlora(material, sight) {
   const random = createRandom(4242);
   const kinds = {
     broad: { geometry: buildBroadTree(random), shadow: true },
-    palm: { geometry: buildPalm(random), shadow: true },
+    coconut: { geometry: buildCoconut(random), shadow: true },
+    palmyra: { geometry: buildPalmyra(random), shadow: true },
+    shrub: { geometry: buildShrub(random) },
     fern: { geometry: buildFern(random) },
-    bloom: { geometry: buildBloom(random) },
-    bracket: { geometry: buildBracket(random) },
+    flower: { geometry: buildFlower(random) },
     vines: { geometry: buildVines(random) },
-    lotus: { geometry: buildLotus() }
+    lotus: { geometry: buildLotus() },
+    rice: { geometry: buildRice(random) }
   };
   const store = {};
   for (const kind of Object.keys(kinds)) store[kind] = Array.from({ length: CHUNKS }, () => []);
@@ -252,14 +260,7 @@ export function plantFlora(material, field) {
   const quaternion = new Quaternion();
   const turn = new Quaternion();
   const lean = new Vector3();
-  const forward = new Vector3();
-
-  function palette(angle) {
-    const zone = noise3(Math.cos(angle) * 5 + 9, 0.5, Math.sin(angle) * 5 + 9);
-    const list = PALETTES[Math.min(3, Math.floor(zone * 4.6))] || PALETTES[0];
-    const roll = random();
-    return list[roll < 0.6 ? 0 : roll < 0.88 ? 1 : 2];
-  }
+  const pickOf = list => list[Math.floor(random() * list.length)];
 
   function put(kind, angle, p, size, tint, tilt = null, yaw = random() * TAU) {
     quaternion.setFromAxisAngle(up, yaw);
@@ -271,103 +272,95 @@ export function plantFlora(material, field) {
     store[kind][chunkOf(angle)].push({ matrix: new Matrix4().compose(new Vector3(p.x, p.y, p.z), quaternion, scale), tint });
   }
 
+  const tree = () => {
+    const roll = random();
+    return roll < 0.42 ? 'coconut' : roll < 0.6 ? 'palmyra' : 'broad';
+  };
+
   for (let c = 0; c < CHUNKS; c++) {
     const pick = () => ((c + random()) / CHUNKS) * TAU;
-    for (let i = 0; i < 12; i++) {
+    const blocked = (angle, side, room) => near(FALLS, angle, side, 11) || near(TEMPLES, angle, side, room) || near(LIONS, angle, side, room + 7);
+    for (let i = 0; i < 14; i++) {
       const angle = pick();
       const side = i % 2 ? 1 : -1;
-      if (near(FALLS, angle, side, 11) || near(GUARDIANS, angle, side, 22) || near(TEMPLES, angle, side, 15)) continue;
-      const t = 0.8 + random() * 0.24;
+      const paddy = paddyAmount(angle, side) > 0.3;
+      if (blocked(angle, side, 13)) continue;
+      const t = paddy ? 0.9 + random() * 0.12 : 0.62 + random() * 0.42;
       const p = pointOnPath(angle, side * halfWidth(angle) * (0.64 + 0.36 * t), bankHeight(angle, t, side) - 0.4);
-      const tilt = new Vector3(-p.outward.x * side * 0.16, 1, -p.outward.z * side * 0.16);
-      put(random() < 0.6 ? 'broad' : 'palm', angle, p, 0.8 + random() * 0.75, palette(angle), tilt);
+      const tilt = new Vector3(-p.outward.x * side * 0.2, 1, -p.outward.z * side * 0.2);
+      put(tree(), angle, p, 0.8 + random() * 0.6, pickOf(FRUIT), tilt);
     }
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 9; i++) {
       const angle = pick();
       const side = i % 2 ? 1 : -1;
-      if (near(FALLS, angle, side, 11) || near(GUARDIANS, angle, side, 25) || near(TEMPLES, angle, side, 16) || near(GEARS, angle, side, 18)) continue;
-      const y = 14 + random() * 92;
-      const p = wallPoint(angle, side, y, 0.6);
-      const tilt = new Vector3(-p.outward.x * side * 0.75, 1, -p.outward.z * side * 0.75);
-      put(random() < 0.5 ? 'broad' : 'palm', angle, p, 0.5 + random() * 0.5, palette(angle), tilt);
+      if (blocked(angle, side, 16) || near(WHEELS, angle, side, 15)) continue;
+      const p = wallPoint(angle, side, 10 + random() * Math.max(4, rimHeight(angle, side) - 14), 0.4);
+      put(random() < 0.5 ? 'broad' : 'shrub', angle, p, 0.45 + random() * 0.4, pickOf(FRUIT), new Vector3(-p.outward.x * side * 0.7, 1, -p.outward.z * side * 0.7));
     }
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 26; i++) {
       const angle = pick();
-      const side = i % 2 ? 1 : -1;
-      if (near(FALLS, angle, side, 9)) continue;
-      const rim = rimHeight(angle, side);
-      const p = wallPoint(angle, side, rim, 1 + random() * 12);
-      p.y = rim + 0.5;
-      put(random() < 0.72 ? 'broad' : 'palm', angle, p, 0.95 + random() * 0.95, palette(angle));
-    }
-    for (let i = 0; i < 34; i++) {
-      const angle = pick();
-      const side = i % 2 ? 1 : -1;
-      const t = 0.42 + random() * 0.55;
-      const p = pointOnPath(angle, side * halfWidth(angle) * (0.64 + 0.36 * t), bankHeight(angle, t, side) - 0.1);
-      put('fern', angle, p, 0.8 + random() * 1.1, palette(angle));
+      const side = i % 3 ? 1 : -1;
+      const away = 1 + Math.pow(random(), 1.6) * 100;
+      if (near(FALLS, angle, side, 9) || nearSpot(angle, side, away)) continue;
+      put(tree(), angle, hillPoint(angle, side, away), 0.8 + random() * 0.75, pickOf(FRUIT));
     }
     for (let i = 0; i < 26; i++) {
       const angle = pick();
       const side = i % 2 ? 1 : -1;
-      if (near(FALLS, angle, side, 11) || near(TEMPLES, angle, side, 14) || near(GUARDIANS, angle, side, 24)) continue;
-      const p = wallPoint(angle, side, 8 + random() * 100, 0.3);
-      put('fern', angle, p, 1.1 + random() * 1.3, palette(angle), new Vector3(-p.outward.x * side, 0.8, -p.outward.z * side));
+      const away = 0.5 + random() * random() * 60;
+      if (near(FALLS, angle, side, 9) || nearSpot(angle, side, away)) continue;
+      put(random() < 0.7 ? 'shrub' : 'flower', angle, hillPoint(angle, side, away), 0.8 + random() * 1.0, pickOf(BLOSSOM));
     }
-    const groves = 3;
-    for (let g = 0; g < groves; g++) {
-      const middle = ((c + (g + random()) / groves) / CHUNKS) * TAU;
-      const side = (g + c) % 2 ? 1 : -1;
-      const tint = palette(middle);
-      for (let i = 0; i < 6; i++) {
-        const angle = middle + (random() - 0.5) * 0.032;
-        const t = 0.34 + random() * 0.5;
-        const p = pointOnPath(angle, side * halfWidth(angle) * (0.64 + 0.36 * t), bankHeight(angle, t, side) - 0.1);
-        put('bloom', angle, p, 0.8 + random() * 1.0, tint);
-      }
-      const p = pointOnPath(middle, side * halfWidth(middle) * 0.88, 3);
-      field.add(p.x, 3.5, p.z, tint, 23, 1.15);
+    for (let i = 0; i < 30; i++) {
+      const angle = pick();
+      const side = i % 2 ? 1 : -1;
+      if (paddyAmount(angle, side) > 0.2 || blocked(angle, side, 9)) continue;
+      const t = 0.36 + random() * 0.6;
+      const p = pointOnPath(angle, side * halfWidth(angle) * (0.64 + 0.36 * t), bankHeight(angle, t, side) - 0.1);
+      const roll = random();
+      put(roll < 0.45 ? 'fern' : roll < 0.75 ? 'shrub' : 'flower', angle, p, 0.7 + random() * 0.8, pickOf(BLOSSOM));
+    }
+    for (let i = 0; i < 64; i++) {
+      const angle = pick();
+      const side = i % 2 ? 1 : -1;
+      if (paddyAmount(angle, side) < 0.8) continue;
+      const t = 0.24 + random() * 0.62;
+      put('rice', angle, pointOnPath(angle, side * halfWidth(angle) * (0.64 + 0.36 * t), bankHeight(angle, t, side)), 1.1 + random() * 0.5, FRUIT[0]);
+    }
+    for (let i = 0; i < 18; i++) {
+      const angle = pick();
+      const side = i % 2 ? 1 : -1;
+      if (blocked(angle, side, 15) || near(WHEELS, angle, side, 15)) continue;
+      const p = wallPoint(angle, side, 6 + random() * Math.max(6, rimHeight(angle, side) - 10), 0.3);
+      put('fern', angle, p, 0.8 + random() * 0.9, FRUIT[0], new Vector3(-p.outward.x * side, 0.8, -p.outward.z * side));
     }
     for (let i = 0; i < 9; i++) {
       const angle = pick();
       const side = i % 2 ? 1 : -1;
-      if (near(FALLS, angle, side, 11) || near(TEMPLES, angle, side, 15) || near(GUARDIANS, angle, side, 22) || near(GEARS, angle, side, 18)) continue;
-      const p = wallPoint(angle, side, 9 + random() * 88, -0.2);
-      forward.set(-p.outward.x * side, 0, -p.outward.z * side);
-      const tint = palette(angle);
-      put('bracket', angle, p, 0.75 + random() * 0.9, tint, null, Math.atan2(forward.x, forward.z));
-      field.add(p.x + forward.x * 1.5, p.y - 1, p.z + forward.z * 1.5, tint, 17, 1.2);
+      if (blocked(angle, side, 16) || near(WHEELS, angle, side, 15)) continue;
+      const rim = rimHeight(angle, side);
+      const p = wallPoint(angle, side, rim - random() * rim * 0.35, -1.0);
+      put('vines', angle, p, 0.5 + random() * 0.45, FRUIT[0], null, Math.atan2(-p.outward.x * side, -p.outward.z * side));
     }
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 9; i++) {
       const angle = pick();
       const side = i % 2 ? 1 : -1;
-      if (near(FALLS, angle, side, 11) || near(GUARDIANS, angle, side, 26) || near(TEMPLES, angle, side, 16) || near(GEARS, angle, side, 18)) continue;
-      const p = wallPoint(angle, side, 32 + random() * 88, -1.1);
-      put('vines', angle, p, 0.9 + random() * 1.1, palette(angle), null, Math.atan2(-p.outward.x * side, -p.outward.z * side));
-    }
-    for (let i = 0; i < 7; i++) {
-      const angle = pick();
-      const side = i % 2 ? 1 : -1;
-      const p = pointOnPath(angle, side * halfWidth(angle) * (0.3 + random() * 0.38), 0.05);
-      const tint = palette(angle);
-      put('lotus', angle, p, 0.8 + random() * 0.9, tint);
-      field.add(p.x, 1.5, p.z, tint, 12, 0.6);
+      put('lotus', angle, pointOnPath(angle, side * halfWidth(angle) * (0.32 + random() * 0.34), 0.05), 0.9 + random() * 0.8, pickOf(LILY));
     }
   }
 
-  for (const island of ISLANDS) {
-    const tint = palette(island.angle);
+  for (const pillar of PILLARS) {
+    const { radius, height } = pillar;
+    if (pillar.kind === 2) put('broad', pillar.angle, { x: pillar.x, y: height + 0.8, z: pillar.z }, 0.72, FRUIT[0]);
     for (let i = 0; i < 9; i++) {
       const a = random() * TAU;
-      const r = island.radius * (0.74 + random() * 0.14);
-      const p = { x: island.x + Math.cos(a) * r, y: island.y + island.radius * 0.03, z: island.z + Math.sin(a) * r };
-      put(i < 2 ? 'palm' : i < 6 ? 'fern' : 'bloom', island.angle, p, i < 2 ? 0.42 : 0.7, tint);
+      const r = radius * (0.72 + random() * 0.16);
+      put(i < 1 ? 'coconut' : i < 6 ? 'shrub' : 'flower', pillar.angle, { x: pillar.x + Math.cos(a) * r, y: height - 0.3, z: pillar.z + Math.sin(a) * r }, i < 1 ? 0.5 : 0.5 + random() * 0.3, pickOf(BLOSSOM));
     }
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * TAU + random();
-      const r = island.radius * 0.84;
-      const p = { x: island.x + Math.cos(a) * r, y: island.y - island.radius * 0.1, z: island.z + Math.sin(a) * r };
-      put('vines', island.angle, p, 0.62, tint, null, Math.PI / 2 - a);
+      const r = radius * 0.93;
+      put('vines', pillar.angle, { x: pillar.x + Math.cos(a) * r, y: height - 0.6, z: pillar.z + Math.sin(a) * r }, 0.8, FRUIT[0], null, Math.PI / 2 - a);
     }
   }
 
@@ -384,13 +377,14 @@ export function plantFlora(material, field) {
       const shared = new BufferGeometry();
       for (const name of Object.keys(geometry.attributes)) shared.setAttribute(name, geometry.attributes[name]);
       shared.setIndex(geometry.index);
-      const tints = new Float32Array(list.length * 3);
+      const tints = new Float32Array(list.length * 4);
       const mesh = new InstancedMesh(shared, material, list.length);
       list.forEach((item, i) => {
         mesh.setMatrixAt(i, item.matrix);
-        item.tint.toArray(tints, i * 3);
+        item.tint.toArray(tints, i * 4);
+        tints[i * 4 + 3] = REACH[kind];
       });
-      shared.setAttribute('tint', new InstancedBufferAttribute(tints, 3));
+      shared.setAttribute('tint', new InstancedBufferAttribute(tints, 4));
       shared.boundingSphere = geometry.boundingSphere;
       mesh.computeBoundingSphere();
       mesh.userData.reach = REACH[kind];
@@ -414,8 +408,8 @@ export function plantFlora(material, field) {
         const sphere = mesh.boundingSphere;
         const distance = sphere.center.distanceTo(focus) - sphere.radius;
         const { reach, full, density } = mesh.userData;
-        mesh.visible = distance < reach * scale * 0.72;
-        const thin = distance > 130 * scale ? 0.6 : 1;
+        mesh.visible = distance < reach * scale;
+        const thin = distance > 150 * scale ? 0.7 : 1;
         mesh.count = Math.max(1, Math.round(full * density * thin));
         mesh.castShadow = shadows && mesh.userData.shadow && distance < 12;
       }
@@ -423,6 +417,7 @@ export function plantFlora(material, field) {
     setQuality(quality) {
       const density = DENSITY[quality] ?? 0.72;
       scale = REACH_SCALE[quality] ?? 0.88;
+      sight.value = scale;
       shadows = quality === 'high';
       for (const mesh of meshes) mesh.userData.density = density;
     },

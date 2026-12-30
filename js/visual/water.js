@@ -2,25 +2,22 @@ import {
   AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, ShaderMaterial, UniformsLib, UniformsUtils
 } from 'three';
 import { halfWidth, pointOnPath } from '../shared/canyon.js';
-import { MOON_DIRECTION } from './atmosphere.js';
-import { WATERFALLS } from './layout.js';
+import { SKY_GLSL, SUN_DIRECTION, skyPainting, vec } from './atmosphere.js';
+import { ARCHES, PILLARS, WATERFALLS } from './layout.js';
 import { createWaterTexture } from './textures.js';
-import { chunkOf } from './terrain.js';
 
 const TAU = Math.PI * 2;
 const COLUMNS = 480;
 const ROWS = 10;
 
-export function createWater(field) {
+export function createWater() {
   const texture = createWaterTexture();
   const clock = { value: 0 };
   const group = new Group();
   const position = [];
   const uv = [];
-  const glow = [];
   const flow = [];
   const indices = [];
-  const sample = [0, 0, 0];
   let arc = 0;
   let last = pointOnPath(0, 0, 0);
   for (let i = 0; i <= COLUMNS; i++) {
@@ -35,8 +32,6 @@ export function createWater(field) {
       position.push(p.x, 0, p.z);
       uv.push(arc, t);
       flow.push(centre.tangent.x, centre.tangent.z);
-      field.sample(chunkOf(angle), p.x, 2, p.z, sample);
-      glow.push(sample[0], sample[1], sample[2]);
       if (i < COLUMNS && j < ROWS) {
         const a = i * (ROWS + 1) + j;
         const b = a + ROWS + 1;
@@ -47,23 +42,19 @@ export function createWater(field) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  geometry.setAttribute('glow', new Float32BufferAttribute(glow, 3));
   geometry.setAttribute('flow', new Float32BufferAttribute(flow, 2));
   geometry.setIndex(indices);
   const river = new ShaderMaterial({
     fog: true,
     side: DoubleSide,
-    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), ripple: { value: texture }, time: clock },
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), ripple: { value: texture }, painting: skyPainting, time: clock },
     vertexShader: `
-      attribute vec3 glow;
       attribute vec2 flow;
-      varying vec3 vGlow;
       varying vec2 vRiver;
       varying vec2 vFlow;
       varying vec3 vWorld;
       #include <fog_pars_vertex>
       void main() {
-        vGlow = glow;
         vRiver = uv;
         vFlow = flow;
         vWorld = position;
@@ -75,34 +66,39 @@ export function createWater(field) {
     fragmentShader: `
       uniform sampler2D ripple;
       uniform float time;
-      varying vec3 vGlow;
       varying vec2 vRiver;
       varying vec2 vFlow;
       varying vec3 vWorld;
       #include <fog_pars_fragment>
+      ${SKY_GLSL}
       void main() {
         vec2 st = vec2(vRiver.x, vRiver.y * 52.0);
         vec4 a = texture2D(ripple, st * vec2(0.022, 0.034) - vec2(time * 0.075, 0.0));
         vec4 b = texture2D(ripple, st * vec2(0.061, 0.083) - vec2(time * 0.13, time * 0.012));
-        vec2 slope = (a.xy + b.xy - 1.0) * 0.36;
+        float far = clamp(length(cameraPosition - vWorld) / 240.0, 0.0, 1.0);
+        vec2 slope = (a.xy - 0.5) * 0.20 + (b.xy - 0.5) * 0.15 * (1.0 - far);
         vec3 n = normalize(vec3(slope.x * vFlow.x - slope.y * vFlow.y, 1.0, slope.x * vFlow.y + slope.y * vFlow.x));
         vec3 v = normalize(cameraPosition - vWorld);
-        float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(v, n), 0.0), 4.0);
+        float fresnel = pow(1.0 - max(dot(v, n), 0.0), 3.2);
         vec3 r = reflect(-v, n);
-        r.y = abs(r.y);
-        vec3 moon = vec3(${MOON_DIRECTION.x.toFixed(4)}, ${MOON_DIRECTION.y.toFixed(4)}, ${MOON_DIRECTION.z.toFixed(4)});
-        vec3 glint = normalize(vec3(n.x * 2.6, 1.0, n.z * 2.6));
-        vec3 rg = reflect(-v, glint);
-        float spark = pow(max(dot(rg, moon), 0.0), 420.0);
-        vec3 color = vec3(0.002, 0.018, 0.024);
-        color = mix(color, min(dmAir(r), vec3(0.10, 0.17, 0.22)) * 0.9, fresnel);
-        color += vec3(0.75, 0.95, 1.1) * spark * 1.5;
-        float broken = 0.35 + 1.5 * smoothstep(0.35, 0.75, b.a);
-        color += vGlow * broken * (0.10 + 0.55 * fresnel);
-        float current = smoothstep(0.60, 0.78, a.a) * smoothstep(0.45, 0.72, b.a);
-        float shore = smoothstep(0.42, 0.80, abs(vRiver.y) + (a.a - 0.5) * 0.25);
-        color += vec3(0.02, 0.42, 0.40) * current * (0.35 + shore * 1.1);
-        color += vec3(0.05, 0.22, 0.22) * shore * smoothstep(0.42, 0.75, b.a);
+        r.y = max(abs(r.y), 0.04);
+        vec3 sun = ${vec(SUN_DIRECTION)};
+        vec3 rg = reflect(-v, normalize(vec3(n.x * 3.0, 1.0, n.z * 3.0)));
+        float spark = pow(max(dot(rg, sun), 0.0), 220.0);
+        float edge = abs(vRiver.y);
+        float shore = smoothstep(0.36, 0.68, edge);
+        vec3 deep = mix(vec3(0.012, 0.100, 0.092), vec3(0.085, 0.180, 0.090), shore);
+        deep *= 0.80 + 0.45 * smoothstep(0.35, 0.7, a.a);
+        vec3 color = mix(deep, dmSky(normalize(r)) * vec3(0.98, 0.88, 0.80), clamp(0.06 + 0.94 * fresnel, 0.0, 0.94));
+        color += vec3(2.8, 1.8, 0.8) * spark;
+        vec4 fine = texture2D(ripple, st * vec2(0.10, 0.19) - vec2(time * 0.17, time * 0.03));
+        float glint = smoothstep(0.74, 0.82, fine.a) * smoothstep(0.55, 0.70, b.a) * (1.0 - far);
+        color += vec3(1.5, 1.1, 0.7) * glint * 0.7;
+        float swash = 0.012 * sin(time * 0.9 + vRiver.x * 0.21) + (b.a - 0.5) * 0.09;
+        float line = edge - 0.668 + swash;
+        float foam = smoothstep(0.026, 0.0, abs(line)) * smoothstep(0.38, 0.62, fine.a * 0.5 + b.a * 0.55);
+        foam += smoothstep(0.012, 0.0, abs(line + 0.05)) * smoothstep(0.52, 0.70, b.a) * 0.6;
+        color = mix(color, vec3(0.98, 0.80, 0.64), clamp(foam, 0.0, 1.0) * 0.7);
         gl_FragColor = vec4(color, 1.0);
         #include <fog_fragment>
       }
@@ -145,8 +141,8 @@ export function createWater(field) {
         float body = smoothstep(0.0, 0.42, side + (a - 0.5) * 0.7);
         float white = smoothstep(0.42, 0.8, strand);
         float foot = exp(-vHeight * 0.085);
-        vec3 color = mix(vec3(0.015, 0.17, 0.22), vec3(0.50, 0.92, 0.98), white * 0.85);
-        color += vec3(0.10, 0.62, 0.60) * foot * (0.4 + white);
+        vec3 color = mix(vec3(0.44, 0.36, 0.28), vec3(1.05, 0.90, 0.72), white);
+        color += vec3(0.30, 0.22, 0.14) * foot * (0.4 + white);
         float alpha = body * clamp(0.30 + white * 0.8 + foot * 0.5, 0.0, 1.0) * smoothstep(-0.2, 2.6, vHeight + white * 1.2);
         gl_FragColor = vec4(color, alpha);
         #include <fog_fragment>
@@ -183,10 +179,22 @@ export function createWater(field) {
         float fade = smoothstep(1.0, 0.1, d);
         float foam = fade * fade * (smoothstep(0.35, 0.8, b + 0.35 * (1.0 - d)) + rings * 0.35);
         float haze = 1.0 - dmFogAmount();
-        gl_FragColor = vec4(vec3(0.30, 0.85, 0.86) * foam * haze, 1.0);
+        gl_FragColor = vec4(vec3(0.72, 0.56, 0.42) * foam * haze, 1.0);
       }
     `
   });
+
+  const corners = [];
+  const cornerUvs = [];
+  const cornerFaces = [];
+  function splash(x, z, radius) {
+    const base = corners.length / 3;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      corners.push(x + a * radius, 0.22, z + b * radius);
+      cornerUvs.push(a, b);
+    }
+    cornerFaces.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
 
   for (const fall of WATERFALLS) {
     const [x, , z] = fall.p;
@@ -225,21 +233,22 @@ export function createWater(field) {
     mesh.renderOrder = 6;
     group.add(mesh);
 
-    const radius = fall.width * 1.25;
-    const disc = new BufferGeometry();
-    const corners = [];
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      corners.push(x + ix * 4 + a * radius, 0.35, z + iz * 4 + b * radius);
-    }
-    disc.setAttribute('position', new Float32BufferAttribute(corners, 3));
-    disc.setAttribute('uv', new Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2));
-    disc.setIndex([0, 2, 1, 0, 3, 2]);
-    disc.computeBoundingSphere();
-    const pool = new Mesh(disc, poolMaterial);
-    pool.name = 'pool';
-    pool.renderOrder = 5;
-    group.add(pool);
+    splash(x + ix * 4, z + iz * 4, fall.width * 1.25);
   }
+
+  for (const pillar of PILLARS) splash(pillar.x, pillar.z, pillar.radius * 1.75);
+  for (const arch of ARCHES) {
+    for (const side of [-1, 1]) splash(arch.x + arch.outward.x * arch.radius * side, arch.z + arch.outward.z * arch.radius * side, 8.5);
+  }
+  const discs = new BufferGeometry();
+  discs.setAttribute('position', new Float32BufferAttribute(corners, 3));
+  discs.setAttribute('uv', new Float32BufferAttribute(cornerUvs, 2));
+  discs.setIndex(cornerFaces);
+  const pools = new Mesh(discs, poolMaterial);
+  pools.name = 'pools';
+  pools.renderOrder = 5;
+  pools.frustumCulled = false;
+  group.add(pools);
 
   return {
     group,

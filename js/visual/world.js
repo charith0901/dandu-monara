@@ -3,7 +3,7 @@ import { FIREFLY_ZONES, WATERFALLS } from './layout.js';
 import { plantFlora } from './flora.js';
 import { readPoint } from './stage.js';
 import { buildStructures } from './structures.js';
-import { buildTerrain, GlowField } from './terrain.js';
+import { buildTerrain } from './terrain.js';
 import { createWater } from './water.js';
 import { createWorldMaterials } from './worldMaterials.js';
 
@@ -11,11 +11,10 @@ export function createWorld(scene, { quality = 'high' } = {}) {
   const root = new Group();
   root.name = 'world';
   const materials = createWorldMaterials();
-  const field = new GlowField();
-  const structures = buildStructures(materials, field);
-  const flora = plantFlora(materials.foliage, field);
-  const terrain = buildTerrain(materials.cliff, field);
-  const water = createWater(field);
+  const structures = buildStructures(materials);
+  const flora = plantFlora(materials.foliage, materials.sight);
+  const terrain = buildTerrain(materials.land);
+  const water = createWater();
   root.add(terrain.group, structures.group, flora.group, water.group);
   root.updateMatrixWorld(true);
   scene.add(root);
@@ -36,9 +35,9 @@ export function createWorld(scene, { quality = 'high' } = {}) {
     setQuality,
     update(dt, time, focus) {
       materials.clock.value = time;
-      structures.update(time);
       water.update(time);
       readPoint(focus, centre);
+      structures.update(time, centre);
       flora.update(centre);
       terrain.update(centre);
     }

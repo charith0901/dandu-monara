@@ -78,7 +78,7 @@ function place(craft, angle, sense, lateral, height) {
 function createPickups() {
   return Array.from({ length: PICKUP_COUNT }, (_, id) => {
     const angle = ((id + 0.5) / PICKUP_COUNT) * TAU;
-    const point = openPoint(angle, Math.sin(id * 2.4) * 24, 42 + Math.sin(id * 1.7) * 20);
+    const point = openPoint(angle, Math.sin(id * 2.4) * 24, 42 + Math.sin(id * 1.7) * 17);
     return { id, type: PICKUP_TYPES[id % PICKUP_TYPES.length], p: [point.x, point.y, point.z], active: true };
   });
 }

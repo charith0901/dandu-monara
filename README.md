@@ -1,6 +1,6 @@
 # Dandu Monara
 
-Peacock machines, one glowing canyon, three minutes. Most hits wins. Play alone against bots, or with up to three friends.
+Fly the wooden Dandu Monara through a sunset Sri Lanka. Three minutes. Most hits wins. Play alone against bots, or with up to three friends.
 
 **Play: https://charith0901.github.io/dandu-monara/**
 

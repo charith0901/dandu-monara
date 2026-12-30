@@ -17,7 +17,7 @@ export const PICKUP_TYPES = ['shield', 'triple', 'speed'];
 export const QUALITY_LEVELS = ['low', 'medium', 'high'];
 export const MAX_PIXEL_RATIO = 1.5;
 
-export const SLOT_COLORS = [0x1fe0c4, 0xffb02e, 0xff4f8b, 0x8f7bff];
+export const SLOT_COLORS = [0x0d8c86, 0xc2183c, 0x3f46b8, 0xfff1cf];
 
 export const COUNTDOWN_SECONDS = 3;
 export const FIRE_INTERVAL = 0.19;

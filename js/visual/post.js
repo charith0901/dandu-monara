@@ -39,9 +39,9 @@ export function createPost(renderer) {
     vec3 pick(vec2 uv) {
       vec3 c = min(texture2D(source, uv).rgb, vec3(6.0));
       float level = max(c.r, max(c.g, c.b));
-      float soft = clamp(level - 0.42, 0.0, 0.7);
+      float soft = clamp(level - 0.85, 0.0, 0.7);
       soft = soft * soft / 1.4;
-      return c * max(soft, level - 0.78) / max(level, 0.0001) / (1.0 + level * 0.25);
+      return c * max(soft, level - 1.2) / max(level, 0.0001) / (1.0 + level * 0.25);
     }
     void main() {
       vec3 sum = pick(vUv + texel * vec2(-1.0, -1.0)) + pick(vUv + texel * vec2(1.0, -1.0));
@@ -89,18 +89,18 @@ export function createPost(renderer) {
     void main() {
       vec3 color = texture2D(source, vUv).rgb + texture2D(bloom, vUv).rgb * strength;
       vec2 q = vUv - 0.5;
-      color *= exposure * (1.0 - dot(q, q) * 0.75);
+      color *= exposure * (1.0 - dot(q, q) * 0.5);
       color = film(color);
       color = pow(color, vec3(1.0 / 2.2));
       float grey = dot(color, vec3(0.299, 0.587, 0.114));
       color = mix(vec3(grey), color, 1.12);
-      color += vec3(0.0, 0.012, 0.022) * (1.0 - grey);
+      color += vec3(0.030, 0.006, 0.045) * (1.0 - grey) * (1.0 - grey);
       float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       gl_FragColor = vec4(color + (grain - 0.5) / 255.0, 1.0);
     }
   `, {
     source: { value: null }, bloom: { value: null },
-    strength: { value: 0.8 }, exposure: { value: 1.18 }
+    strength: { value: 0.42 }, exposure: { value: 0.80 }
   });
 
   let profile = PROFILES.high;

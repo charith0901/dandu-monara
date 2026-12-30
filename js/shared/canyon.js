@@ -1,8 +1,8 @@
 export const CANYON = {
   radius: 420,
   floor: 0,
-  ceiling: 120,
-  wallHeight: 160
+  ceiling: 90,
+  wallHeight: 90
 };
 
 const TAU = Math.PI * 2;

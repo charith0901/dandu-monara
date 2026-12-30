@@ -64,7 +64,7 @@ export function createChaseCamera(camera) {
     stretch += (pace - stretch) * approach(3, dt);
     lean += (craft.bank - lean) * approach(5, dt);
     focus.fromArray(craft.p);
-    shift.set(0, 4.1, 12.5 + stretch * 3.5).applyQuaternion(facing);
+    shift.set(0, 5.4, 12.8 + stretch * 3.5).applyQuaternion(facing);
     camera.position.copy(focus).add(shift);
     keepInside(camera.position);
     look.set(0, 3, -34).applyQuaternion(facing).add(focus);

@@ -5,13 +5,14 @@ const STRIDE = 12;
 const MAX_CRAFTS = 4;
 const TRAIL_SECONDS = 0.85;
 const JUMP_METRES = 25;
-const WING_SPAN = 3.7;
+const POD_REACH = 1.15;
+const WING_REACH = 3.7;
 const SETTINGS = {
-  low: { points: 16, strands: 1 },
-  medium: { points: 24, strands: 3 },
-  high: { points: 34, strands: 3 }
+  low: { points: 14, strands: 2 },
+  medium: { points: 20, strands: 4 },
+  high: { points: 28, strands: 4 }
 };
-const STRAND_OFFSETS = [0, -1, 1];
+const STRAND_OFFSETS = [-POD_REACH, POD_REACH, -WING_REACH, WING_REACH];
 
 const ATTRIBUTES = [
   ['aHead', 4, 0],
@@ -30,7 +31,7 @@ attribute vec4 aTail;
 attribute vec4 aTailTangent;
 attribute vec4 aTailColor;
 varying vec3 vColor;
-varying vec2 vRibbon;
+varying vec3 vRibbon;
 ${VERTEX_COMMON}
 
 void main() {
@@ -48,30 +49,37 @@ void main() {
   vec3 side = cross(direction, eye);
   float facing = length(side);
   side = facing > 0.001 ? side / facing : vec3(1.0, 0.0, 0.0);
-  float width = tangent.w * mix(1.0, 0.12, age) * (0.75 + 0.25 * smoothstep(0.0, 0.08, age));
+  float width = tangent.w * mix(0.55, 1.25, sqrt(age));
   view.xyz += side * position.y * width;
   float depth = -view.z;
   gl_Position = projectionMatrix * view;
   vColor = color.rgb;
-  vRibbon = vec2(position.y, age);
-  vFade = color.a * pow(1.0 - age, 1.7) * mix(0.1, 1.0, facing)
+  vRibbon = vec3(position.y, age, point.w);
+  vFade = color.a * pow(1.0 - age, 1.25) * mix(0.14, 1.0, facing)
     * smoothstep(5.0, 24.0, depth) * fogVisibility(depth);
 }
 `;
 
 const FRAGMENT = `
 varying vec3 vColor;
-varying vec2 vRibbon;
+varying vec3 vRibbon;
 varying float vFade;
 
 void main() {
-  float edge = 1.0 - abs(vRibbon.x);
-  float body = edge * edge;
-  float core = smoothstep(0.62, 1.0, edge) * (1.0 - smoothstep(0.0, 0.55, vRibbon.y));
-  gl_FragColor = vec4(vColor * (0.55 + body) + vec3(1.0, 0.92, 0.75) * core * 0.9, 1.0);
+  float side = vRibbon.x;
+  float age = vRibbon.y;
+  float edge = 1.0 - abs(side);
+  float bristle = 0.5 + 0.5 * sin(side * 17.0 + sin(vRibbon.z * 21.0) * 1.3);
+  float broken = 0.5 + 0.5 * sin(vRibbon.z * 47.0 + side * 4.0);
+  float body = smoothstep(0.0, 0.35, edge) * mix(1.0, 0.35 + 0.65 * bristle * (0.6 + 0.4 * broken), smoothstep(0.05, 0.6, age));
+  float flame = (1.0 - smoothstep(0.0, 0.24, age)) * smoothstep(0.1, 0.8, edge);
+  vec3 smoke = mix(vColor, vec3(0.86, 0.7, 0.52), smoothstep(0.3, 1.0, age) * 0.55);
+  smoke *= 0.42 + 0.66 * smoothstep(0.05, 0.75, edge);
+  gl_FragColor = vec4(mix(smoke, vec3(0.8, 1.4, 1.15), flame * 0.9), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor = vec4(gl_FragColor.rgb * body * vFade, 0.0);
+  float alpha = min(1.0, body * vFade);
+  gl_FragColor = vec4(gl_FragColor.rgb * alpha, alpha * (1.0 - 0.45 * flame));
 }
 `;
 
@@ -194,10 +202,10 @@ export function createRibbons(clock, colors, quality) {
       for (let s = 0; s < strands; s++) {
         const start = (index * strands + s) * points * STRIDE;
         if (shift) data.copyWithin(start + STRIDE, start, start + (points - 1) * STRIDE);
-        const reach = STRAND_OFFSETS[s] * WING_SPAN;
-        const width = s === 0 ? 0.62 + 0.5 * push : 0.13 + 0.07 * push;
-        const strength = s === 0 ? (0.75 + 0.75 * push) * pace : (0.22 + 0.75 * push) * pace;
-        const lead = s === 0 ? 0 : -1.4;
+        const reach = STRAND_OFFSETS[s];
+        const width = s < 2 ? 0.3 + 0.22 * push : 0.1 + 0.07 * push;
+        const strength = s < 2 ? (0.85 + 0.3 * push) * pace : (0.12 + 0.6 * push) * pace;
+        const lead = s < 2 ? 0 : -1.4;
         write(start, p[0] + rx * reach + bx * lead, p[1] + ry * reach + by * lead, p[2] + rz * reach + bz * lead,
           bx, by, bz, width, color, strength);
         if (fresh) data.copyWithin(start + STRIDE, start, start + STRIDE);

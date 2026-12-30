@@ -15,7 +15,7 @@ export const NETWORK = {
     }
   ],
   iceTransportPolicy: 'all',
-  roomPrefix: 'dandu-monara-2-',
+  roomPrefix: 'dandu-monara-3-',
   serverTimeout: 12000,
   joinTimeout: 18000,
   silenceTimeout: 8000
